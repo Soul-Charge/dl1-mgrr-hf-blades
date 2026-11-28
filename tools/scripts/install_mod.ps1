@@ -106,4 +106,4 @@ foreach ($w in $want) { $out.Add($w) }
 $out.Add('')
 Set-Content -LiteralPath $ini -Value $out -Encoding UTF8
 foreach ($w in $want) { Write-Output ('[4/4] mods.ini 已确保: ' + $w) }
-Write-Output '完成。启动游戏后按 F7 确认挂载，手持双刀按 F8 打开 MGRR 战术共鸣面板。'
+Write-Output '完成。启动游戏后可在蓝图页制作「高频刀 / 高频村雨」及「共振同调」蓝图；手持双刀按 X 开启刀刃模式（如需 F8 调参面板，请在 mgrr_blades.ini 中将 EnableTuningMenu 设为 1）。'
