@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_pak": "DW/Data0.pak",
+  "patches": [
+    {
+      "target": "data/default_player_setup.scr",
+      "patch": "patches/scripts/data__default_player_setup.scr.patch",
+      "orig_sha256": "578326f4944d5954cd5a69c6889602f0b39bbd9e3fcd42cfbd44897902402116",
+      "expected_sha256": "afcf48b3be0a0ceefa58fdc84701fc24c297161732ae1e3e8e5433bfbc0d5104"
+    },
+    {
+      "target": "data/restclient.scr",
+      "patch": "patches/scripts/data__restclient.scr.patch",
+      "orig_sha256": "a3bc9858c5480f9b7e1d6bcfff2a01ba6494b3a0615c9566ed8b478b825ce191",
+      "expected_sha256": "2b6ad495ab159bbd6a3e0892369d8bd9f91e98a336ec788b7a712062b84d55bd"
+    },
+    {
+      "target": "data/characters/animations/animscripts/playerblendparams.scr",
+      "patch": "patches/scripts/data__characters__animations__animscripts__playerblendparams.scr.patch",
+      "orig_sha256": "82ec2506800f43f95ddbc4a3f9eb42ae4d6f4573d6bdbb9add1f0e887f53f6b2",
+      "expected_sha256": "05d3993afdfe2e56ee6e50e06a328be6dddbf4ea549caecfb1f4fc2708a63776"
+    },
+    {
+      "target": "data/scripts/audio/audiodata.scr",
+      "patch": "patches/scripts/data__scripts__audio__audiodata.scr.patch",
+      "orig_sha256": "bf1e1651433fbd1d196199fee2de22dc74d77a8009a1566026c3b6c62e572380",
+      "expected_sha256": "2306570e4fcff9571c16443144283dd7caa1d0a88a14aee25935d2c38bb6ed88"
+    },
+    {
+      "target": "data/scripts/audio/snd_groups.scr",
+      "patch": "patches/scripts/data__scripts__audio__snd_groups.scr.patch",
+      "orig_sha256": "76bcc9cdde422f2ae845b7d80866511d00963c6438c4fa800da2fe2432d56e92",
+      "expected_sha256": "82a530dc3d8c1afa9452845f5732d08439ba320be13a1bd179e03c4ad00b100f"
+    },
+    {
+      "target": "data/scripts/inventory/inventory_special.scr",
+      "patch": "patches/scripts/data__scripts__inventory__inventory_special.scr.patch",
+      "orig_sha256": "a863c94ece0153ebcbedb9e8e373c734725f77a97ac3454365aedee6bf153732",
+      "expected_sha256": "27346bfe98859529f84c9d823d6ee130e11ca68e0fe3c4c1f61e346aa6b02ab8"
+    },
+    {
+      "target": "data/scripts/inventory/validitemids.scr",
+      "patch": "patches/scripts/data__scripts__inventory__validitemids.scr.patch",
+      "orig_sha256": "64238608fca281a6fd7c11ce333920b94e222157ac4f1d15cc46fcfc3ca9d335",
+      "expected_sha256": "b1571f992c2536b3df8ecda97e8003c2b370acc8844b2e45b1b5142f029bd9e4"
+    },
+    {
+      "target": "data/scripts/inventory/tricky_weapons.scr",
+      "patch": "patches/scripts/data__scripts__inventory__tricky_weapons.scr.patch",
+      "orig_sha256": "91163654b5cae2eed0c677428c54e7273cb59905dcec8af049ae51b7d6e6ecea",
+      "expected_sha256": "fcd8c08f162092af8e91138bf2ac047d7b79307f60d371bfe31cd1720cb4cb4a"
+    }
+  ],
+  "new_files": [
+    "data/scripts/audio/mgrr_snd_groups.scr"
+  ]
+}

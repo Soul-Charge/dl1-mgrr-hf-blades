@@ -1,0 +1,40 @@
+# MGRR_HF_Blades —— 构建、安装与使用说明（公开源码版）
+
+> 本公开仓库仅包含原创工具链、原生 C++ 插件源码与增量脚本补丁，**不包含**游戏原始脚本、模型、贴图或第三方音频素材。
+
+## 1. 从本地正版游戏构建成品
+
+先完全关闭游戏，在仓库根目录执行：
+
+```powershell
+# 1) 从本地 Dying Light 安装目录生成补丁脚本并打包 dist/*.pak
+python tools/scripts/apply_patches.py --game-root "<YOUR_DYING_LIGHT_DIR>" --pack
+
+# 2) 使用 MinGW-w64 g++ 编译原生插件 dist/avifil32.dll
+pwsh -NoProfile -File tools/native/build_plugin.ps1
+```
+
+> 双刀独立模型、贴图、材质、预览图与多地图刀光特效需配合 `tools/` 下的二进制注入脚本（见 `README.md`）对本地原版 `.rpack` / `optimized_dx11.mp` 构建补丁包；音频银行与音效文件需使用玩家自行提取的音频素材构建或从 Releases 获取。
+
+## 2. 一键安装（脚本包 + 音效 + 原生插件）
+
+确保 `dist/` 中已就绪所需文件后，关闭游戏并执行：
+
+```powershell
+pwsh -NoProfile -File tools/scripts/install_mod.ps1 -GameRoot "<YOUR_DYING_LIGHT_DIR>"
+```
+
+脚本会自动备份旧文件到 `mods/MGRR_HF_Blades/.backup-<时间戳>/`（不会覆盖已有 `mgrr_blades.ini` 共鸣养成配置），部署 `.pak`、`.wav`、`.csb` 与 `avifil32.dll`，并更新 `mods/mods.ini`。
+
+## 3. 游戏内获取与操作指南
+
+1. **蓝图锻造**：进入游戏打开「蓝图」页，初始自动解锁「高频刀」与「高频村雨」两张专属蓝图：
+   - **高频刀（`MGR_HF_Blade`）**：以任意单手/双手刀剑为底材锻造；
+   - **高频村雨（`MGR_HF_Murasama`）**：以一把「高频刀」为底材升阶锻造。
+2. **`F8` 武器共鸣吞噬面板**：手持高频刀或高频村雨时按 **`F8`** 呼出 MGRR 赛博战术终端，可选择背包内任意近战武器执行「共鸣吞噬」，1:1 继承更高的基础面板伤害并同步提升武器品质（村雨额外享受品质增伤加成），同时可实时调节攻速与手感参数。
+3. **`X` 键刀刃模式（Blade Mode）**：手持双刀时按 **`X`** 消耗 `10` 节电池开启 `10s` 高频过载（`1.40x` 攻速 + 无视护甲真伤 + `1.20x` 伤害倍率 + 可选子弹时间）。
+4. **高频村雨专属重击 · 居合拔刀斩**：手持高频村雨并习得蓄力重击技能后，**长按鼠标左键**将刀收入左下腰际鞘位定帧蓄势（周身环绕高频红电弧气场），**松开左键**瞬间消耗 `10` 节电池发动高速横拔斩，释放多层错位 MGRR 3D 赤红扩散刀波并将前方扇形敌人布娃娃击倒震退。
+
+## 4. 卸载说明
+
+关闭游戏后移除 `mods/mods.ini` 中 `MGRR_HF_Blades` 相关挂载行，移走游戏根目录的 `avifil32.dll` 及 `DW\Data\mgrr_hf_blades.csb`，并将已打补丁的 `.rpack` / `.mp` 还原为同目录下的 `.backup-*` 原版备份即可。

@@ -1,0 +1,173 @@
+// MGRR HF Blade & HF Murasama custom SoundGroups (included via snd_groups.scr)
+
+SoundGroup("player_weapon_mgrhfblade_empty")
+{
+    Sound("empty_mgrhfblade_right_00")
+    Sound("empty_mgrhfblade_right_01")
+    Sound("empty_mgrhfblade_right_02")
+    Sound("empty_mgrhfblade_right_03")
+    Sound("empty_mgrhfblade_left_00")
+    Sound("empty_mgrhfblade_left_01")
+    Sound("empty_mgrhfblade_left_02")
+    Sound("empty_mgrhfblade_left_03")
+    Sound("empty_mgrhfblade_00")
+    Sound("empty_mgrhfblade_01")
+    Sound("empty_mgrhfblade_02")
+    Sound("empty_mgrhfblade_03")
+
+    GroupProperties()
+    {
+        Volume(0.85)
+        PitchRange(0.96, 1.04)
+        Bus(7)
+        MinDistance(2.00)
+        RollOff(0.70)
+    }
+}
+
+SoundGroup("player_weapon_mgrhfblade_charge")
+{
+    Sound("charge_mgrhfblade_00")
+    Sound("charge_mgrhfblade_01")
+    Sound("charge_mgrhfblade_02")
+    Sound("charge_mgrhfblade_03")
+
+    GroupProperties()
+    {
+        Volume(1.50)
+        PitchRange(0.97, 1.03)
+        Bus(7)
+        MaxInstances(1)
+        MinDistance(1.50)
+    }
+}
+
+SoundGroup("player_weapon_mgrhfblade_hit")
+{
+    Sound("hit_mgrhfblade_00")
+    Sound("hit_mgrhfblade_01")
+    Sound("hit_mgrhfblade_02")
+    Sound("hit_mgrhfblade_03")
+    Sound("hit_mgrhfblade_04")
+    Sound("hit_mgrhfblade_05")
+    Sound("hit_mgrhfblade_finisher_back")
+
+    GroupProperties()
+    {
+        Volume(1.20)
+        PitchRange(0.90, 1.00)
+        Bus(7)
+        MinDistance(1.50)
+    }
+}
+
+SoundGroup("player_weapon_mgrhfblade_hit_head")
+{
+    Sound("hit_head_mgrhfblade_00")
+    Sound("hit_head_mgrhfblade_01")
+    Sound("hit_head_mgrhfblade_02")
+
+    GroupProperties()
+    {
+        Volume(1.60)
+        PitchRange(0.90, 1.00)
+        HDRWndMapping(1.00, 0.90)
+        Bus(7)
+        MinDistance(1.50)
+    }
+}
+
+SoundGroup("player_weapon_mgrhfblade_throw")
+{
+    Sound("mgrhfblade_throw")
+
+    GroupProperties()
+    {
+        Volume(0.85)
+        Bus(7)
+    }
+}
+
+SoundGroup("player_weapon_mgrmurasama_empty")
+{
+    Sound("empty_mgrmurasama_right_00")
+    Sound("empty_mgrmurasama_right_01")
+    Sound("empty_mgrmurasama_right_02")
+    Sound("empty_mgrmurasama_right_03")
+    Sound("empty_mgrmurasama_left_00")
+    Sound("empty_mgrmurasama_left_01")
+    Sound("empty_mgrmurasama_left_02")
+    Sound("empty_mgrmurasama_left_03")
+    Sound("empty_mgrmurasama_00")
+    Sound("empty_mgrmurasama_01")
+    Sound("empty_mgrmurasama_02")
+    Sound("empty_mgrmurasama_03")
+
+    GroupProperties()
+    {
+        Volume(0.85)
+        PitchRange(0.96, 1.04)
+        Bus(7)
+        MinDistance(2.00)
+        RollOff(0.70)
+    }
+}
+
+SoundGroup("player_weapon_mgrmurasama_charge")
+{
+    Sound("charge_mgrmurasama_00")
+
+    GroupProperties()
+    {
+        Volume(1.65)
+        Bus(7)
+        MaxInstances(1)
+        MinDistance(1.50)
+    }
+}
+
+SoundGroup("player_weapon_mgrmurasama_hit")
+{
+    Sound("hit_mgrmurasama_00")
+    Sound("hit_mgrmurasama_01")
+    Sound("hit_mgrmurasama_02")
+    Sound("hit_mgrmurasama_03")
+    Sound("hit_mgrmurasama_04")
+    Sound("hit_mgrmurasama_05")
+    Sound("hit_mgrmurasama_finisher_back")
+
+    GroupProperties()
+    {
+        Volume(1.20)
+        PitchRange(0.90, 1.00)
+        Bus(7)
+        MinDistance(1.50)
+    }
+}
+
+SoundGroup("player_weapon_mgrmurasama_hit_head")
+{
+    Sound("hit_head_mgrmurasama_00")
+    Sound("hit_head_mgrmurasama_01")
+    Sound("hit_head_mgrmurasama_02")
+
+    GroupProperties()
+    {
+        Volume(1.60)
+        PitchRange(0.90, 1.00)
+        HDRWndMapping(1.00, 0.90)
+        Bus(7)
+        MinDistance(1.50)
+    }
+}
+
+SoundGroup("player_weapon_mgrmurasama_throw")
+{
+    Sound("mgrmurasama_throw")
+
+    GroupProperties()
+    {
+        Volume(0.85)
+        Bus(7)
+    }
+}

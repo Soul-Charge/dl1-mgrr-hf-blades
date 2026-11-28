@@ -1,0 +1,10 @@
+LIBRARY avifil32
+EXPORTS
+    AVIFileInit          = Proxy_AVIFileInit
+    AVIFileExit          = Proxy_AVIFileExit
+    AVIFileOpenA         = Proxy_AVIFileOpenA
+    AVIFileRelease       = Proxy_AVIFileRelease
+    AVIFileCreateStreamA = Proxy_AVIFileCreateStreamA
+    AVIStreamSetFormat   = Proxy_AVIStreamSetFormat
+    AVIStreamWrite       = Proxy_AVIStreamWrite
+    AVIStreamRelease     = Proxy_AVIStreamRelease

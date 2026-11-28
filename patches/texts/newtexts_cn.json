@@ -1,0 +1,14 @@
+{
+  "MGR_HF_Blade_N": "高频刀",
+  "MGR_HF_Blade_D": "经交流电强化的金属结构使刀刃产生高频共振，能够削弱所斩之物的粒子键。开启刀刃模式后威力将进一步提升——虽会消耗能量，但可施展超高速斩击。",
+  "Craftplan_MGR_HF_Blade_N": "高频刀",
+  "Craftplan_MGR_HF_Blade_D": "经交流电强化的金属结构使刀刃产生高频共振，能够削弱所斩之物的粒子键。开启刀刃模式后威力将进一步提升——虽会消耗能量，但可施展超高速斩击。",
+  "MGR_HF_Murasama_N": "高频村雨",
+  "MGR_HF_Murasama_D": "罗德里格斯家族世代相传的妖刀。山姆将其改造为高频刀，不仅强化了原金属本就惊人的特性，更赋予刀身不祥的绯红微光。",
+  "Craftplan_MGR_HF_Murasama_N": "高频村雨",
+  "Craftplan_MGR_HF_Murasama_D": "罗德里格斯家族世代相传的妖刀。山姆将其改造为高频刀，不仅强化了原金属本就惊人的特性，更赋予刀身不祥的绯红微光。",
+  "Craftplan_MGR_HF_Blade_Resonance_N": "高频刀 · 共振同调",
+  "Craftplan_MGR_HF_Blade_Resonance_D": "消耗任意近战武器与少量电池进行高频共振同调，将所选武器的完整面板伤害同步铭刻至高频刀。",
+  "Craftplan_MGR_HF_Murasama_Resonance_N": "高频村雨 · 共振同调",
+  "Craftplan_MGR_HF_Murasama_Resonance_D": "消耗任意近战武器与少量电池进行高频共振同调，继承所选武器的完整面板伤害，并根据祭品品质（绿至白金：1.10x～1.60x）额外激发妖刀面板加成。"
+}

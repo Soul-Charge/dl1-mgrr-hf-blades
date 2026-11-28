@@ -1,0 +1,127 @@
+# DL1 × MGRR 高频刀模组（公开源码版）
+
+> **版权与内容声明（Public Edition）**：  
+> 本公开仓库仅包含**原创工具链、原生 C++ 插件源码、增量脚本补丁定义、技术调研文档与实机截图**，**不包含**任何《消逝的光芒 1》(Dying Light) 原始脚本/本地化表/二进制资产，亦不包含《合金装备崛起：复仇》(MGRR) 的模型、贴图或音频文件。  
+> 所有成品 `.pak` 均可通过本仓库提供的 `apply_patches.py` 从玩家本地正版游戏安装目录增量复现构建；如需直接体验成品，请关注本仓库 Releases（如发布）。
+
+《消逝的光芒 1》(Dying Light) 的自制近战武器模组：将《合金装备崛起：复仇》(MGRR) 的**高频刀（`MGR_HF_Blade`）**与**高频村雨（`MGR_HF_Murasama`）**完整做进 DL1——包含独立世界模与第一人称 HQ 高模移植工具、专属 BC3 贴图与阳极红钢自发光材质管线、256×256 预览图生成、MGRR Stage 9/10 侧刃刀光与多地图特效注入、高频村雨重击**居合拔刀斩**（左下收刀定帧蓄势 + 360° 周身向内聚拢高频红气场 + 四层错位 3D 扩散弯月波 + 布娃娃微飞击倒）、独立音频银行构建脚本、原生 x64 C++ 插件（`avifil32.dll`：独立攻速 / `X` 键耗电刀刃模式 / `F8` 武器共鸣吞噬与品质加成 / 真无限耐久 / 0 升级槽 / 崩溃防护）以及中英文本地化增量补丁，**零污染原版武士刀**。
+
+---
+
+## 1. 核心功能一览
+
+| 属性 | 高频刀（HF Blade） | 高频村雨（HF Murasama） |
+|---|---|---|
+| 物品 ID / 数字 ID | `MGR_HF_Blade` / `3180` | `MGR_HF_Murasama` / `3190` |
+| 蓝图 ID / 数字 ID | `Craftplan_MGR_HF_Blade` / `3185`（初始解锁，刀剑底材锻造） | `Craftplan_MGR_HF_Murasama` / `3195`（初始解锁，限定 `MGR_HF_Blade` 升阶） |
+| UniqueSaveID | `12001` | `12002` |
+| 独立模型 | `mgr_hf_blade` / `mgr_hf_blade_hq`（全长 `1.150m`） | `mgr_hf_murasama` / `mgr_hf_murasama_hq`（全长 `1.241m`） |
+| 材质特征 | 暗战术钢无自发光 + 冷白高光 | 血钢导体底色 + 绯红有色金属高光 + 烧刃/刃口梯度红刃自发光 |
+| 轻击刀光 | 冰白 → 电青 → 深电蓝侧刃切面弯月 + 刀尖电弧与待机微弧 | 血墨压底 + 熔岩橙红侧刃切面弯月 + 绯红火星与待机红弧 |
+| 重击 / 专属招式 | 高速蓄力横斩 | **居合拔刀斩**：左下收刀蓄势（360° 周身向内红电弧气场）→ 耗 `10` 电池高速横拔 + 四层错位 3D 赤红扩散刀波 + 布娃娃击倒 |
+| 刀刃模式（`X` 键） | 耗 `10` 节电池开启 `10s`：`1.40x` 攻速 + 真破甲 + `1.20x` 增伤 + 可选子弹时间 | 同左 |
+| 共鸣吞噬（`F8` 面板） | 吞噬背包内近战武器 1:1 继承基础面板并按底材品质提升武器品质色 | 同左，额外按吞噬底材品质获得村雨专属增伤加成 |
+| 耐久 / 维修 / 升级槽 | `Condition(99999)` + 原生插件真无限耐久、`Reparable(false)`、强制 `0` 升级槽 | 同左 |
+
+---
+
+## 2. 仓库目录结构
+
+| 目录 / 文件 | 内容说明 |
+|---|---|
+| `patches/` | 增量脚本补丁（`scripts/*.patch`，8 份标准 unified diff）、纯自研新增音频组（`new_files/`）及中英文本地化增量词条（`texts/newtexts_{cn,en}.json`） |
+| `tools/native/` | 原生 x64 C++ DLL 插件源码与 MinGW-w64 构建脚本（`avifil32.dll` 代理、Detour Hook、村雨拔刀斩状态机、DX11 MGRR 战术共鸣面板） |
+| `tools/scripts/` | 增量补丁应用器（`apply_patches.py`）、`.pak` 打包/校验（`make_pak.py`、`verify_pak.py`）、本地化表工具（`textsbin.py`）、动画补丁（`patch_anims_rpack.py`）、音频银行构建（`build_audio_csb.py`）与一键安装脚本（`install_mod.ps1`） |
+| `tools/rp6/` | Chrome Engine 6 RP6L 容器读写、零移位段尾追加与资源包构建（`rpack.py`、`build_release_packs.py`、`rp6_reflect.ps1`） |
+| `tools/msh/` | 世界模与 1P HQ 高模几何移植工具（`msh_io.py`、`transplant.py`、`transplant_hq.py`、`build_murasama.py`） |
+| `tools/tex/` | 纯 NumPy BC1/BC3/DXT5nm 纹理编码与 `ABDM` 材质库补丁（`rp6_tex.py`、`mp_mat.py`、`build_blade_textures.py`） |
+| `tools/fx/` | `FX (0x50)` 无损打包器与双刀刀光/拔刀斩多地图特效生成器（`fx_pack.py`、`build_mgrr_fx_assets.py`、`build_blade_trails.py`） |
+| `tools/ui/` | 256×256 军需官/背包预览图生成与注入（`make_shop_preview.py`） |
+| `research/` | 引擎机制调研底稿、刀光视觉规格与设计定稿 |
+| `docs/screenshots/` | DL1 实机运行截图 |
+| `dist/mod-entry.txt` | 构建、安装与游戏内操作说明 |
+
+---
+
+## 3. 从源码与本地正版游戏复现构建
+
+> 构建与安装前请先关闭游戏；二次构建任何 `.rpack` / `.mp` 时，**永远以游戏原版备份文件作为输入源**，切勿在已修改包上叠加注入。
+
+### 3.1 一键应用增量补丁并打包脚本 `.pak`
+
+使用 Python 3.8+，传入你本机的 Dying Light 安装目录（只读访问 `DW/Data0.pak`、`DW/DataCn.pak`、`DW/DataEn.pak`）：
+
+```powershell
+python tools/scripts/apply_patches.py --game-root "<YOUR_DYING_LIGHT_DIR>" --pack
+```
+
+该命令会自动生成 `build/pak/`、`build/pak-text-cn/`、`build/pak-text-en/`，并产出以下 3 个成品包到 `dist/`：
+- `dist/MGRR_HF_Blades.pak`
+- `dist/MGRR_HF_Blades_text_cn.pak`
+- `dist/MGRR_HF_Blades_text_en.pak`
+
+可选执行 12 项结构完整性校验：
+
+```powershell
+python tools/scripts/verify_pak.py dist/MGRR_HF_Blades.pak --source build/pak
+```
+
+### 3.2 编译原生 x64 插件 `dist/avifil32.dll`
+
+需要 MinGW-w64 `g++`（支持 C++17，目标 Steam DL1 1.55 x64）：
+
+```powershell
+pwsh -NoProfile -File tools/native/build_plugin.ps1
+```
+
+### 3.3 构建动画与多地图刀光/拔刀斩特效包（可选全量复现）
+
+```powershell
+# 动画包补丁（独立动画前缀 MGRBlade / MGRMura + 村雨拔刀斩轨道）
+python tools/scripts/patch_anims_rpack.py `
+  --src "<YOUR_DYING_LIGHT_DIR>\DW\Data\common_anims_PC.rpack.backup-vanilla" `
+  --out "<OUT_DIR>\common_anims_PC.rpack" `
+  --spec MGRBlade:1.0:trim --spec MGRMura:1.0:notrim --swing-fx
+
+# 三张主地图（贫民窟 / 老城区 / 信徒乡村）刀光与拔刀斩特效注入
+python tools/fx/build_blade_trails.py `
+  --src "<YOUR_DYING_LIGHT_DIR>\DW\Data\slums_PC.rpack.backup-vanilla" `
+  --out "<OUT_DIR>\slums_PC.rpack"
+
+python tools/fx/build_blade_trails.py `
+  --src "<YOUR_DYING_LIGHT_DIR>\DW\Data\old_town_PC.rpack.backup-vanilla" `
+  --out "<OUT_DIR>\old_town_PC.rpack" --fx-tex-dir ""
+
+python tools/fx/build_blade_trails.py `
+  --src "<YOUR_DYING_LIGHT_DIR>\DW_DLC17\Data\wasteland_PC.rpack.backup-vanilla" `
+  --out "<OUT_DIR>\wasteland_PC.rpack" --tex-template alberto_equipment_a_dif
+```
+
+### 3.4 一键安装到游戏目录
+
+当 `dist/` 中已就绪 `.pak`、`avifil32.dll` 以及对应音频文件后，执行：
+
+```powershell
+pwsh -NoProfile -File tools/scripts/install_mod.ps1 -GameRoot "<YOUR_DYING_LIGHT_DIR>"
+```
+
+配置文件与运行日志自动生成于 `mods\MGRR_HF_Blades\mgrr_blades.{ini,log}`（重新执行 `install_mod.ps1` 不会覆盖已有 `mgrr_blades.ini` 共鸣存档数值）。
+
+---
+
+## 4. 关键 Chrome Engine 6 逆向机制备忘
+
+| 主题 | 核心结论 |
+|---|---|
+| RP6L 扩容零闪屏 | 禁止原地挤压后续资源偏移（会触发全屏顶点爆炸），必须采用 `append_replaced=True` 段尾追加 + 32 字节对齐 |
+| `SequenceDef` `Repeat` / `Delay` | `Repeat(N)` 表示播放总轮数（含非零 `Delay` 的序列必须写 `Repeat(1)`）；顶层 `Delay(x)` 为逐条累加增量，同波次并行项仅首条写 `Δt` |
+| `GenArea("radial")` 周身气场 | 在垂直于 `Direction` 的中空圆周 `r == Radius` 上生成粒子，`StartVelocity < 0` + `GravityMul(0.0)` 可实现 360° 水平向内聚拢能量环 |
+| `player_1_fpp` `pelvis` 坐标系 | `pelvis` 局部 `+X` 精确等于世界正上 `(0, +1, 0)`，`playfx` 传 `direction=(1,0,0)` 可构建世界水平面特效基准 |
+| 原版武士刀零污染 | 常规攻速默认 `1.0x`，仅在模组双刀开启刀刃模式或拔刀斩阶段按帧段动态控制 `AnimTrackInstance::Update` 倍速 |
+| 存档快捷栏越界崩溃防护 | 读档清理快捷栏存在 `jg` 差一越界 bug（`count == quickslotIdx` 时 `0xC0000005`），插件启动时签名校验热补为无符号 `jae` |
+
+---
+
+## 5. 开源协议
+
+本仓库原创代码、构建工具与文档采用 [MIT License](LICENSE) 开源。

@@ -1,0 +1,13 @@
+--- a/data/default_player_setup.scr
++++ b/data/default_player_setup.scr
+@@ -30,6 +30,10 @@
+ }
+ 
+ sub Items_Common(){
++	Item("Craftplan_MGR_HF_Blade", 1);
++	Item("Craftplan_MGR_HF_Blade_Resonance", 1);
++	Item("Craftplan_MGR_HF_Murasama", 1);
++	Item("Craftplan_MGR_HF_Murasama_Resonance", 1);
+ }
+ 
+ sub Items_Demo(){
