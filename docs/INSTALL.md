@@ -8,13 +8,13 @@
 
 ---
 
-## 0. 安装前准备（强烈建议：10 秒备份存档）
+## 0. 安装前准备：双击 `Backup_Saves.bat` 一秒备份存档（推荐）
+
+无需自己翻找复杂的 Steam 数字 ID 路径！模组压缩包内已自带全自动存档备份工具（Releases 页也提供了仅 `4 KB` 的独立备份工具 `DL1-Save-Backup-Tool.zip` 供任意玩家单独使用）：
 
 1. 完全退出《消逝的光芒》游戏。
-2. 打开你的 Steam 安装目录，进入以下文件夹并复制一份备份到桌面：
-   ```text
-   <你的Steam目录>\userdata\<你的Steam数字ID>\239140\remote\out\save
-   ```
+2. 解压后直接双击运行 **`Backup_Saves.bat`**。
+3. 脚本会自动扫描本机所有 Steam 账号下的 `239140\remote` 存档、个人档案 `default.pro`（以及已有的高频刀共鸣配置），**直接在 `Backup_Saves.bat` 所在的当前文件夹生成 `DL1_SaveBackup_<时间戳>\` 备份目录**，并在里面自动附带《`还原说明_HOW_TO_RESTORE.txt`》写明你的原始存档路径，方便随时一键覆盖回档！
 
 ---
 
@@ -33,6 +33,7 @@
 
 解压后你会看到以下文件：
 ```text
+├── Backup_Saves.bat         <-- 双击它：一键把你的游戏存档备份到当前文件夹
 ├── Install_Mod.bat          <-- 双击它：一键自动安装模组
 ├── Uninstall_Mod.bat        <-- 双击它：一键卸载并完美还原原版
 ├── 安装说明_README.txt       <-- 离线文字说明

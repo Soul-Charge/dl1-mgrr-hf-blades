@@ -2,7 +2,7 @@
 
 > [!WARNING]
 > **公开测试版（Pre-release `v0.1.0-beta.1`）与系统兼容性声明**
-> - **测试版风险提示**：当前发布版本尚未经过大规模全面实测，**模组可能存在未知 Bug**。安装与游玩前**请务必备份您的游戏存档**（`Steam\userdata\<你的SteamID>\239140\remote\out\save`），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) 反馈。
+> - **测试版风险提示**：当前发布版本尚未经过大规模全面实测，**模组可能存在未知 Bug**。安装与游玩前**请先双击压缩包自带的 `Backup_Saves.bat` 一键自动备份游戏存档**（备份直接保存在脚本执行目录），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) 反馈。
 > - **开发与测试环境**：**Windows 10（64 位）** + Steam 正版《消逝的光芒 1》最新版（`1.55`）；**Windows 11 尚未测试兼容性**。
 
 > **版权与内容声明（Public Edition）**：  
@@ -20,9 +20,9 @@
 > 📖 **更详细的图文/分步排查说明与按键玩法请看 👉 [《小白保姆级安装、游玩与卸载教程》(docs/INSTALL.md)](docs/INSTALL.md)**
 
 1. **下载成品安装包（⚠️ 切勿点错按钮）**：
-   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip`**（约 `9.1 MB`，内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包与一键安装程序）。
+   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip`**（约 `9.13 MB`，内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、**一键存档备份脚本**与一键安装程序；若只需单独下载存档备份小工具也可下 `DL1-Save-Backup-Tool.zip`）。
    - ❌ **不要**点击页面右上角绿色的 `<> Code -> Download ZIP`，也不要点 `Source code (zip)`（那是给开发者看的纯源代码，不含模组成品）。
-2. **完整解压**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹（不要直接在压缩软件预览窗口内双击）。
+2. **完整解压并一键备份存档**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹；建议先双击运行文件夹中的 **`Backup_Saves.bat`**，脚本会自动扫描你的 Steam / 本地存档并直接备份在当前文件夹下的 `DL1_SaveBackup_<时间戳>\` 目录中。
 3. **双击一键安装**：双击运行解压文件夹中的 **`Install_Mod.bat`**：
    - 程序会自动识别你的 Steam《消逝的光芒》目录（直接按 `Enter` 回车确认；若未自动找到会弹窗让你点选含 `DyingLightGame.exe` 的目录）；
    - 按 `Enter` 回车选择 **简体中文**（输入 `2` 回车为英文）；

@@ -308,23 +308,33 @@ def main() -> int:
         os.path.join(files_dir, "Data3_en.pak"),
     )
 
-    # 3. Copy installer scripts and offline README
+    # 3. Copy installer scripts, save backup tool, and offline README
     print("=== [3/4] Copying installer entrypoints and documentation ===")
     tpl_dir = os.path.join(HERE, "templates")
+    shutil.copy2(os.path.join(tpl_dir, "Backup_Saves.bat"), os.path.join(stage_root, "Backup_Saves.bat"))
     shutil.copy2(os.path.join(tpl_dir, "Install_Mod.bat"), os.path.join(stage_root, "Install_Mod.bat"))
     shutil.copy2(os.path.join(tpl_dir, "Uninstall_Mod.bat"), os.path.join(stage_root, "Uninstall_Mod.bat"))
     shutil.copy2(os.path.join(tpl_dir, "README_INSTALL.txt"), os.path.join(stage_root, "安装说明_README.txt"))
     shutil.copy2(os.path.join(REPO_ROOT, "LICENSE"), os.path.join(stage_root, "LICENSE.txt"))
+    shutil.copy2(os.path.join(tpl_dir, "backup_saves.ps1"), os.path.join(inst_dir, "backup_saves.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "install.ps1"), os.path.join(inst_dir, "install.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "uninstall.ps1"), os.path.join(inst_dir, "uninstall.ps1"))
 
     # Verify encoding invariants
-    for bat in ("Install_Mod.bat", "Uninstall_Mod.bat"):
+    for bat in ("Backup_Saves.bat", "Install_Mod.bat", "Uninstall_Mod.bat"):
         b = open(os.path.join(stage_root, bat), "rb").read()
         assert not b.startswith(b"\xef\xbb\xbf") and all(c < 128 for c in b), f"ASCII invariant failed on {bat}"
-    for ps in ("install.ps1", "uninstall.ps1"):
+    for ps in ("backup_saves.ps1", "install.ps1", "uninstall.ps1"):
         b = open(os.path.join(inst_dir, ps), "rb").read(3)
         assert b == b"\xef\xbb\xbf", f"UTF-8 BOM invariant failed on {ps}"
+
+    # Also build standalone lightweight save-backup ZIP for players who only want the backup tool
+    backup_zip_path = os.path.join(args.out_dir, "DL1-Save-Backup-Tool.zip")
+    if os.path.isfile(backup_zip_path):
+        os.remove(backup_zip_path)
+    with zipfile.ZipFile(backup_zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bzf:
+        bzf.write(os.path.join(tpl_dir, "Backup_Saves.bat"), "Backup_Saves.bat")
+        bzf.write(os.path.join(tpl_dir, "backup_saves.ps1"), "backup_saves.ps1")
 
     # 4. Pack release ZIP
     zip_name = f"DL1-MGRR-HF-Blades-v{args.version}.zip"
