@@ -1,17 +1,47 @@
-# DL1 × MGRR 高频刀模组（公开源码版）
+# DL1 × MGRR 高频刀模组（公开版）
+
+> [!WARNING]
+> **公开测试版（Pre-release `v0.1.0-beta.1`）与系统兼容性声明**
+> - **测试版风险提示**：当前发布版本尚未经过大规模全面实测，**模组可能存在未知 Bug**。安装与游玩前**请务必备份您的游戏存档**（`Steam\userdata\<你的SteamID>\239140\remote\out\save`），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) 反馈。
+> - **开发与测试环境**：**Windows 10（64 位）** + Steam 正版《消逝的光芒 1》最新版（`1.55`）；**Windows 11 尚未测试兼容性**。
 
 > **版权与内容声明（Public Edition）**：  
-> 本公开仓库仅包含**原创工具链、原生 C++ 插件源码、增量脚本补丁定义、技术调研文档与实机截图**，**不包含**任何《消逝的光芒 1》(Dying Light) 原始脚本/本地化表/二进制资产，亦不包含《合金装备崛起：复仇》(MGRR) 的模型、贴图或音频文件。  
-> 所有成品 `.pak` 均可通过本仓库提供的 `apply_patches.py` 从玩家本地正版游戏安装目录增量复现构建；如需直接体验成品，请关注本仓库 Releases（如发布）。
+> 本源码仓库（Git 历史）仅包含**原创工具链、原生 C++ 插件与增量补丁器源码、增量脚本补丁定义、技术调研文档与实机截图**，**不包含**游戏原始脚本/本地化表或第三方游戏原始大包。普通玩家直接前往右侧 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)** 下载打包好的测试版一键安装包即可直接游玩。
 
 > **AI 辅助开发声明（Vibe Coding）**：  
-> 本模组（含逆向调研、二进制容器/特效构建工具链、脚本补丁、原生 C++ 插件源码与文档）**完全采用 Vibe Coding 方式生产**，主要以 **Gemini 4 Neon**、**Carbon**、**Opus 5.5** 为主力模型协作完成，并经作者本机实机测试验收。使用或二次修改前请照常做好游戏原版文件与存档备份。
+> 本模组（含逆向调研、二进制容器/特效构建工具链、脚本补丁、原生 C++ 插件源码与文档）**完全采用 Vibe Coding 方式生产**，主要以 **Gemini 4 Neon**、**Carbon**、**Opus 5.5** 为主力模型协作完成，并经作者本机 Windows 10 实机测试验收。
 
-《消逝的光芒 1》(Dying Light) 的自制近战武器模组：将《合金装备崛起：复仇》(MGRR) 的**高频刀（`MGR_HF_Blade`）**与**高频村雨（`MGR_HF_Murasama`）**完整做进 DL1——包含独立世界模与第一人称 HQ 高模移植工具、专属 BC3 贴图与阳极红钢自发光材质管线、256×256 预览图生成、MGRR Stage 9/10 侧刃刀光与多地图特效注入、高频村雨重击**居合拔刀斩**（左下收刀定帧蓄势 + 360° 周身向内聚拢高频红气场 + 四层错位 3D 扩散弯月波 + 360° 布娃娃微飞击倒与斩击）、独立音频银行构建脚本、原生 x64 C++ 插件（`avifil32.dll`：独立攻速 / `X` 键耗电刀刃模式 / 游戏内蓝图「共振同调」面板继承与品质加成 / 极简电池与刀刃模式 DX11 HUD / 可选 `F8` 调参面板 / 真无限耐久 / 0 升级槽 / 崩溃防护）以及中英文本地化增量补丁，**零污染原版武士刀**。
+《消逝的光芒 1》(Dying Light) 的自制近战武器模组：将《合金装备崛起：复仇》(MGRR) 的**高频刀（`MGR_HF_Blade`）**与**高频村雨（`MGR_HF_Murasama`）**完整做进 DL1——包含独立世界模与第一人称 HQ 高模、专属 BC3 贴图与阳极红钢自发光材质、256×256 预览图、MGRR 侧刃刀光与多地图特效、高频村雨重击**居合拔刀斩**（左下收刀定帧蓄势 + 360° 周身向内聚拢高频红气场 + 四层错位 3D 扩散弯月波 + 360° 布娃娃微飞击倒与斩击）、独立挥砍音频银行与专属音效、原生 x64 C++ 插件（`avifil32.dll`：独立攻速 / `X` 键耗电刀刃模式 / 游戏内蓝图「共振同调」面板继承与品质加成 / 极简电池与刀刃模式 DX11 HUD / 可选 `F8` 调参面板 / 真无限耐久 / 0 升级槽 / 崩溃防护）以及中英双语支持，**零污染原版武士刀**。
 
 ---
 
-## 1. 核心功能一览
+## 🚀 普通玩家三步安装指南（无需安装 Python 或任何前置工具）
+
+> 📖 **更详细的图文/分步排查说明与按键玩法请看 👉 [《小白保姆级安装、游玩与卸载教程》(docs/INSTALL.md)](docs/INSTALL.md)**
+
+1. **下载成品安装包（⚠️ 切勿点错按钮）**：
+   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip`**（约 `9.1 MB`，内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包与一键安装程序）。
+   - ❌ **不要**点击页面右上角绿色的 `<> Code -> Download ZIP`，也不要点 `Source code (zip)`（那是给开发者看的纯源代码，不含模组成品）。
+2. **完整解压**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹（不要直接在压缩软件预览窗口内双击）。
+3. **双击一键安装**：双击运行解压文件夹中的 **`Install_Mod.bat`**：
+   - 程序会自动识别你的 Steam《消逝的光芒》目录（直接按 `Enter` 回车确认；若未自动找到会弹窗让你点选含 `DyingLightGame.exe` 的目录）；
+   - 按 `Enter` 回车选择 **简体中文**（输入 `2` 回车为英文）；
+   - **自动兼容两种玩家环境**：无论你是**未装任何管理器的纯净原版**（自动备份并直装 `DW\Data3.pak`），还是**已装 DLMM 模组管理器**（自动挂载 `mods\mods.ini` 与其他 Mod 共存），以及是否购买《信徒》DLC，安装器都会全自动处理并备份原版文件为 `*.backup-vanilla`。
+   - 等待约 10～30 秒提示绿色 **「安装成功！」** 即可启动游戏！
+
+- **如何一键干净卸载**：完全退出游戏后，双击解压目录中的 **`Uninstall_Mod.bat`** 回车即可秒级还原所有原版文件，无需在 Steam 重新下载游戏。
+
+### 实机截图预览
+
+| 高频刀挥砍刀光 | 高频村雨与掉落模型 |
+|---|---|
+| ![挥砍预览 A](docs/screenshots/09-inhand-swing-a.png) | ![掉落双刀预览](docs/screenshots/08-dropped-second-blade.png) |
+
+---
+
+## 1. 游戏内获取与核心功能一览
+
+进入游戏打开 **【蓝图】** 页面，4 张专属蓝图初始自动解锁；手持双刀按 **`X`** 开启刀刃模式，手持高频村雨**长按鼠标左键蓄力、松开出刀**释放居合拔刀斩（需习得力量系蓄力重击技能且背包有 10 节电池）：
 
 | 属性 | 高频刀（HF Blade） | 高频村雨（HF Murasama） |
 |---|---|---|
@@ -23,61 +53,55 @@
 | 轻击刀光 | 冰白 → 电青 → 深电蓝侧刃切面弯月 + 刀尖电弧与待机微弧 | 血墨压底 + 熔岩橙红侧刃切面弯月 + 绯红火星与待机红弧 |
 | 重击 / 专属招式 | 高速蓄力横斩 | **居合拔刀斩**：左下收刀定帧蓄势（360° 周身向内红电弧气场）→ 耗 `10` 电池高速横拔 + 四层错位 3D 赤红扩散刀波 + 半径 `6.0m` 360° 双通道布娃娃击倒与 `2.20x` 断肢斩击 |
 | 刀刃模式（`X` 键） | 耗 `10` 节电池开启 `10s`：`1.40x` 攻速 + 无视护甲真伤 + `1.20x` 增伤 + 可选子弹时间（默认关闭）；进入菜单态自动屏蔽热键 | 同左 |
-| HUD 与可选调参面板 | 手持双刀时右下角自动显示电池余量，开启刀刃模式时显示屏幕边缘微光与倒计时微条；`F8` 实时调参面板默认关闭（在 `mgrr_blades.ini` 中将 `EnableTuningMenu=1` 可开启） | 同左 |
+| HUD 与可选调参面板 | 手持双刀时右下角自动显示电池余量，开启刀刃模式时显示屏幕边缘微光与倒计时微条；`F8` 实时调参面板默认关闭（在 `mods\MGRR_HF_Blades\mgrr_blades.ini` 中将 `EnableTuningMenu=1` 可开启） | 同左 |
 | 耐久 / 维修 / 升级槽 | `Condition(99999)` + 原生插件真无限耐久、`Reparable(false)`、强制 `0` 升级槽 | 同左 |
 
 ---
 
-## 2. 仓库目录结构
+## 2. 仓库目录结构（面向开发者与技术审查）
 
 | 目录 / 文件 | 内容说明 |
 |---|---|
+| `docs/INSTALL.md` | 面向普通玩家的保姆级安装、按键操作、卸载与常见问题排查指南 |
+| `docs/screenshots/` | DL1 实机运行截图 |
 | `patches/` | 增量脚本补丁（`scripts/*.patch`，8 份标准 unified diff）、纯自研新增音频组（`new_files/`）及中英文本地化增量词条（`texts/newtexts_{cn,en}.json`） |
+| `tools/patcher/` | 零依赖原生 x64 增量容器补丁器（`hf_blades_patcher.cpp`、`build_patcher.ps1`）、一键安装/卸载脚本模板（`templates/`）与 Release 打包器（`make_release_bundle.py`） |
 | `tools/native/` | 原生 x64 C++ DLL 插件源码与 MinGW-w64 构建脚本（`avifil32.dll` 代理、Detour Hook、蓝图共振同调挂钩、村雨拔刀斩状态机、DX11 极简 HUD 与可选 `F8` 调参面板） |
-| `tools/scripts/` | 增量补丁应用器（`apply_patches.py`）、`.pak` 打包/校验（`make_pak.py`、`verify_pak.py`）、本地化表工具（`textsbin.py`）、动画补丁（`patch_anims_rpack.py`）、音频银行构建（`build_audio_csb.py`）与一键安装脚本（`install_mod.ps1`） |
+| `tools/scripts/` | 增量补丁应用器（`apply_patches.py`）、`.pak` 打包/校验（`make_pak.py`、`verify_pak.py`）、本地化表工具（`textsbin.py`）、动画补丁（`patch_anims_rpack.py`）、音频银行构建（`build_audio_csb.py`）与开发机部署脚本（`install_mod.ps1`） |
 | `tools/rp6/` | Chrome Engine 6 RP6L 容器读写、零移位段尾追加与资源包构建（`rpack.py`、`build_release_packs.py`、`rp6_reflect.ps1`） |
 | `tools/msh/` | 世界模与 1P HQ 高模几何移植工具（`msh_io.py`、`transplant.py`、`transplant_hq.py`、`build_murasama.py`） |
 | `tools/tex/` | 纯 NumPy BC1/BC3/DXT5nm 纹理编码与 `ABDM` 材质库补丁（`rp6_tex.py`、`mp_mat.py`、`build_blade_textures.py`） |
 | `tools/fx/` | `FX (0x50)` 无损打包器与双刀刀光/拔刀斩多地图特效生成器（`fx_pack.py`、`build_mgrr_fx_assets.py`、`build_blade_trails.py`） |
 | `tools/ui/` | 256×256 军需官/背包预览图生成与注入（`make_shop_preview.py`） |
 | `research/` | 引擎机制调研底稿、刀光视觉规格与设计定稿 |
-| `docs/screenshots/` | DL1 实机运行截图 |
-| `dist/mod-entry.txt` | 构建、安装与游戏内操作说明 |
+| `dist/mod-entry.txt` | 简要构建、安装与游戏内操作说明 |
 
 ---
 
-## 3. 从源码与本地正版游戏复现构建
+## 3. 从源码与本地正版游戏复现构建（仅限开发者）
 
+> 普通玩家无需阅读本节，直接前往 [Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases) 下载 ZIP 双击 `Install_Mod.bat` 即可。  
 > 构建与安装前请先关闭游戏；二次构建任何 `.rpack` / `.mp` 时，**永远以游戏原版备份文件作为输入源**，切勿在已修改包上叠加注入。
 
 ### 3.1 一键应用增量补丁并打包脚本 `.pak`
 
-使用 Python 3.8+，传入你本机的 Dying Light 安装目录（只读访问 `DW/Data0.pak`、`DW/DataCn.pak`、`DW/DataEn.pak`）：
+使用 Python 3.8+，传入本机 Dying Light 安装目录（只读访问 `DW/Data0.pak`、`DW/DataCn.pak`、`DW/DataEn.pak`）：
 
 ```powershell
 python tools/scripts/apply_patches.py --game-root "<YOUR_DYING_LIGHT_DIR>" --pack
-```
-
-该命令会自动生成 `build/pak/`、`build/pak-text-cn/`、`build/pak-text-en/`，并产出以下 3 个成品包到 `dist/`：
-- `dist/MGRR_HF_Blades.pak`
-- `dist/MGRR_HF_Blades_text_cn.pak`
-- `dist/MGRR_HF_Blades_text_en.pak`
-
-可选执行 12 项结构完整性校验：
-
-```powershell
 python tools/scripts/verify_pak.py dist/MGRR_HF_Blades.pak --source build/pak
 ```
 
-### 3.2 编译原生 x64 插件 `dist/avifil32.dll`
+### 3.2 编译原生插件 `avifil32.dll` 与增量补丁器 `hf_blades_patcher.exe`
 
-需要 MinGW-w64 `g++`（支持 C++17，目标 Steam DL1 1.55 x64）：
+需要 MinGW-w64 `g++`（支持 C++17，自带静态 `libz.a`，目标 Steam DL1 1.55 x64）：
 
 ```powershell
 pwsh -NoProfile -File tools/native/build_plugin.ps1
+pwsh -NoProfile -File tools/patcher/build_patcher.ps1
 ```
 
-### 3.3 构建动画与多地图刀光/拔刀斩特效包（可选全量复现）
+### 3.3 构建动画、多地图特效包与生成独立 Release 安装包
 
 ```powershell
 # 动画包补丁（独立动画前缀 MGRBlade / MGRMura + 村雨拔刀斩轨道）
@@ -98,17 +122,15 @@ python tools/fx/build_blade_trails.py `
 python tools/fx/build_blade_trails.py `
   --src "<YOUR_DYING_LIGHT_DIR>\DW_DLC17\Data\wasteland_PC.rpack.backup-vanilla" `
   --out "<OUT_DIR>\wasteland_PC.rpack" --tex-template alberto_equipment_a_dif
+
+# 从已注入容器与原版备份提取纯增量 .hfbp 并打包免环境依赖 Release ZIP
+python tools/patcher/make_release_bundle.py `
+  --game-root "<YOUR_DYING_LIGHT_DIR>" `
+  --dist-dir "<DIST_DIR>" `
+  --patcher-exe dist/hf_blades_patcher.exe `
+  --out-dir "<OUT_RELEASE_DIR>" `
+  --version 0.1.0-beta.1
 ```
-
-### 3.4 一键安装到游戏目录
-
-当 `dist/` 中已就绪 `.pak`、`avifil32.dll` 以及对应音频文件后，执行：
-
-```powershell
-pwsh -NoProfile -File tools/scripts/install_mod.ps1 -GameRoot "<YOUR_DYING_LIGHT_DIR>"
-```
-
-配置文件与运行日志自动生成于 `mods\MGRR_HF_Blades\mgrr_blades.{ini,log}`（重新执行 `install_mod.ps1` 不会覆盖已有 `mgrr_blades.ini` 共鸣存档数值）。
 
 ---
 

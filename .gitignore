@@ -4,10 +4,13 @@ __pycache__/
 
 # ---- 本地构建产物与游戏衍生数据（严禁提交至公开仓库） ----
 build/
+release/
 dist/*.pak
 dist/*.csb
 dist/*.wav
 dist/*.dll
+dist/*.exe
+dist/*.hfbp
 
 # ---- 临时 / 隔离 / 备份 ----
 temp/

@@ -1,8 +1,17 @@
-# MGRR_HF_Blades —— 构建、安装与使用说明（公开源码版）
+# MGRR_HF_Blades —— 安装、使用与源码构建说明（公开版）
 
-> 本公开仓库仅包含原创工具链、原生 C++ 插件源码与增量脚本补丁，**不包含**游戏原始脚本、模型、贴图或第三方音频素材。
+> ⚠️ **测试版与环境声明**：当前发布版本（`v0.1.0-beta.1`）为**公开测试版（Pre-release）**，可能存在未知 Bug，安装前请先备份存档。开发与实测环境为 **Windows 10（64 位，Steam DL1 1.55）**，**Windows 11 尚未测试兼容性**。
 
-## 1. 从本地正版游戏构建成品
+## 1. 普通玩家一键安装（推荐）
+
+前往仓库 **Releases** 页面下载 `DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip`（切勿下载 `Source code`）：
+1. 完全退出《消逝的光芒》游戏；
+2. 将压缩包完整解压到任意文件夹；
+3. 双击运行 **`Install_Mod.bat`**，按回车确认自动识别到的游戏目录与语言，等待提示「安装成功」即可进游戏！（卸载只需关闭游戏后双击 **`Uninstall_Mod.bat`**。）
+
+详细保姆级排查说明见仓库内的 `docs/INSTALL.md`。
+
+## 2. 开发者从本地正版游戏构建成品
 
 先完全关闭游戏，在仓库根目录执行：
 
@@ -10,21 +19,10 @@
 # 1) 从本地 Dying Light 安装目录生成补丁脚本并打包 dist/*.pak
 python tools/scripts/apply_patches.py --game-root "<YOUR_DYING_LIGHT_DIR>" --pack
 
-# 2) 使用 MinGW-w64 g++ 编译原生插件 dist/avifil32.dll
+# 2) 使用 MinGW-w64 g++ 编译原生插件 dist/avifil32.dll 与增量补丁器 dist/hf_blades_patcher.exe
 pwsh -NoProfile -File tools/native/build_plugin.ps1
+pwsh -NoProfile -File tools/patcher/build_patcher.ps1
 ```
-
-> 双刀独立模型、贴图、材质、预览图与多地图刀光特效需配合 `tools/` 下的二进制注入脚本（见 `README.md`）对本地原版 `.rpack` / `optimized_dx11.mp` 构建补丁包；音频银行与音效文件需使用玩家自行提取的音频素材构建或从 Releases 获取。
-
-## 2. 一键安装（脚本包 + 音效 + 原生插件）
-
-确保 `dist/` 中已就绪所需文件后，关闭游戏并执行：
-
-```powershell
-pwsh -NoProfile -File tools/scripts/install_mod.ps1 -GameRoot "<YOUR_DYING_LIGHT_DIR>"
-```
-
-脚本会自动备份旧文件到 `mods/MGRR_HF_Blades/.backup-<时间戳>/`（不会覆盖已有 `mgrr_blades.ini` 共鸣养成配置），部署 `.pak`、`.wav`、`.csb` 与 `avifil32.dll`，并更新 `mods/mods.ini`。
 
 ## 3. 游戏内获取与操作指南
 
@@ -39,4 +37,4 @@ pwsh -NoProfile -File tools/scripts/install_mod.ps1 -GameRoot "<YOUR_DYING_LIGHT
 
 ## 4. 卸载说明
 
-关闭游戏后移除 `mods/mods.ini` 中 `MGRR_HF_Blades` 相关挂载行，移走游戏根目录的 `avifil32.dll` 及 `DW\Data\mgrr_hf_blades.csb`，并将已打补丁的 `.rpack` / `.mp` 还原为同目录下的 `.backup-*` 原版备份即可。
+关闭游戏后双击安装包中的 `Uninstall_Mod.bat` 即可一键从 `*.backup-vanilla` 恢复原版并清理插件；手动卸载可移除 `mods/mods.ini` 中 `MGRR_HF_Blades` 挂载行（或还原 `DW\Data3.pak.backup-vanilla`），移走游戏根目录的 `avifil32.dll` 及 `DW\Data\mgrr_hf_blades.csb`，并将已打补丁的 `.rpack` / `.mp` 还原为同目录下的 `.backup-*` 原版备份。
