@@ -1,24 +1,35 @@
 ﻿param(
     [string]$GameRoot = "",
+    [ValidateSet("", "cn", "en")]
+    [string]$UiLang = "",
     [switch]$NonInteractive
 )
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+if ([string]::IsNullOrWhiteSpace($UiLang)) {
+    $cult = [System.Globalization.CultureInfo]::CurrentUICulture.Name
+    if ($cult -match '^zh') { $UiLang = "cn" } else { $UiLang = "en" }
+}
+$isEn = ($UiLang -eq "en")
+
+function Msg([string]$cn, [string]$en) {
+    if ($isEn) { return $en } else { return $cn }
+}
+
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  DL1 x MGRR 高频刀模组 一键卸载与原版还原程序" -ForegroundColor Cyan
+Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键卸载与原版还原程序" "  DL1 x MGRR HF Blades One-Click Uninstaller & Vanilla Restore") -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
 if (Get-Process -Name "DyingLightGame" -ErrorAction SilentlyContinue) {
-    Write-Host "[错误] 检测到《消逝的光芒》(DyingLightGame.exe) 正在运行！" -ForegroundColor Red
-    Write-Host "请先完全退出游戏，再重新双击 Uninstall_Mod.bat 进行卸载。" -ForegroundColor Yellow
+    Write-Host (Msg "[错误] 检测到《消逝的光芒》(DyingLightGame.exe) 正在运行！" "[ERROR] DyingLightGame.exe is currently running!") -ForegroundColor Red
+    Write-Host (Msg "请先完全退出游戏，再重新双击 Uninstall_Mod.bat 进行卸载。" "Please close the game completely and run Uninstall_Mod.bat again.") -ForegroundColor Yellow
     exit 1
 }
 
 $installerDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$patcherExe   = Join-Path $installerDir "hf_blades_patcher.exe"
 
 function Test-ValidDyingLightDir([string]$dir) {
     if ([string]::IsNullOrWhiteSpace($dir)) { return $false }
@@ -70,11 +81,11 @@ function Find-DyingLightRoot {
 if ([string]::IsNullOrWhiteSpace($GameRoot)) {
     $detected = Find-DyingLightRoot
     if ($detected) {
-        Write-Host "检测到《消逝的光芒》安装目录: $detected" -ForegroundColor Green
+        Write-Host (Msg "检测到《消逝的光芒》安装目录: $detected" "Detected Dying Light directory: $detected") -ForegroundColor Green
         if ($NonInteractive) {
             $GameRoot = $detected
         } else {
-            $ans = Read-Host "直接按 [Enter] 确认卸载该目录中的高频刀模组，或输入其他路径"
+            $ans = Read-Host (Msg "直接按 [Enter] 确认卸载该目录中的高频刀模组，或输入其他路径" "Press [Enter] to uninstall from this folder, or paste another path")
             if ([string]::IsNullOrWhiteSpace($ans)) {
                 $GameRoot = $detected
             } else {
@@ -83,15 +94,15 @@ if ([string]::IsNullOrWhiteSpace($GameRoot)) {
         }
     } else {
         if ($NonInteractive) {
-            Write-Host "[错误] 未指定 -GameRoot。" -ForegroundColor Red
+            Write-Host (Msg "[错误] 未指定 -GameRoot。" "[ERROR] -GameRoot not specified.") -ForegroundColor Red
             exit 1
         }
-        $GameRoot = (Read-Host "请粘贴《消逝的光芒》安装目录完整路径").Trim('"').Trim()
+        $GameRoot = (Read-Host (Msg "请粘贴《消逝的光芒》安装目录完整路径" "Paste the full path to your Dying Light directory")).Trim('"').Trim()
     }
 }
 
 if (-not (Test-ValidDyingLightDir $GameRoot)) {
-    Write-Host "[错误] 无效的游戏目录: $GameRoot" -ForegroundColor Red
+    Write-Host (Msg "[错误] 无效的游戏目录: $GameRoot" "[ERROR] Invalid game directory: $GameRoot") -ForegroundColor Red
     exit 1
 }
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
@@ -100,8 +111,8 @@ $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $quarantineDir = Join-Path $installerDir "uninstalled_archive\$stamp"
 New-Item -ItemType Directory -Force -Path $quarantineDir | Out-Null
 
-# 1. 还原 8 个游戏容器文件
-Write-Host "[1/3] 正在从 *.backup-vanilla 还原原版游戏资源包..." -ForegroundColor Cyan
+# 1. Restore 8 game containers
+Write-Host (Msg "[1/3] 正在从 *.backup-vanilla 还原原版游戏资源包..." "[1/3] Restoring vanilla game archives from *.backup-vanilla...") -ForegroundColor Cyan
 $rels = @(
     "DW\Data\common_meshes_PC.rpack",
     "DW\Data\weapons_PC.rpack",
@@ -116,15 +127,15 @@ foreach ($rel in $rels) {
     $tFile = Join-Path $GameRoot $rel
     $bkFile = $tFile + ".backup-vanilla"
     if (Test-Path -LiteralPath $bkFile) {
-        Write-Host ("  还原 {0} ..." -f $rel) -NoNewline
+        Write-Host ("  {0} ..." -f $rel) -NoNewline
         $bkLen = (Get-Item -LiteralPath $bkFile).Length
         Move-Item -LiteralPath $bkFile -Destination $tFile -Force
-        Write-Host (" [OK] 已无损还原原版 ($bkLen B)") -ForegroundColor Green
+        Write-Host (Msg " [OK] 已无损还原原版 ($bkLen B)" " [OK] Restored vanilla ($bkLen B)") -ForegroundColor Green
     }
 }
 
-# 2. 还原 Data3.pak 或清理 DLMM mods.ini
-Write-Host "[2/3] 正在还原脚本加载配置..." -ForegroundColor Cyan
+# 2. Restore Data3.pak or clean DLMM mods.ini
+Write-Host (Msg "[2/3] 正在还原脚本加载配置..." "[2/3] Restoring script loader configuration...") -ForegroundColor Cyan
 $data3Bk  = Join-Path $GameRoot "DW\Data3.pak.backup-vanilla"
 $data3Dst = Join-Path $GameRoot "DW\Data3.pak"
 if (Test-Path -LiteralPath $data3Bk) {
@@ -132,7 +143,7 @@ if (Test-Path -LiteralPath $data3Bk) {
         Move-Item -LiteralPath $data3Dst -Destination (Join-Path $quarantineDir "Data3.pak.mod") -Force
     }
     Move-Item -LiteralPath $data3Bk -Destination $data3Dst -Force
-    Write-Host "  [OK] 已还原原版 DW\Data3.pak" -ForegroundColor Green
+    Write-Host (Msg "  [OK] 已还原原版 DW\Data3.pak" "  [OK] Restored vanilla DW\Data3.pak") -ForegroundColor Green
 }
 
 $dlmmIni = Join-Path $GameRoot "mods\mods.ini"
@@ -145,11 +156,11 @@ if (Test-Path -LiteralPath $dlmmIni) {
         }
     }
     [System.IO.File]::WriteAllLines($dlmmIni, $outLines, (New-Object System.Text.UTF8Encoding($false)))
-    Write-Host "  [OK] 已从 mods\mods.ini 移除高频刀挂载条目" -ForegroundColor Green
+    Write-Host (Msg "  [OK] 已从 mods\mods.ini 移除高频刀挂载条目" "  [OK] Removed HF Blades mount entries from mods\mods.ini") -ForegroundColor Green
 }
 
-# 3. 移走 DLL、音频银行与模组目录文件（保留 mgrr_blades.ini 备份）
-Write-Host "[3/3] 正在清理原生插件与音频文件..." -ForegroundColor Cyan
+# 3. Archive DLL, audio bank, and mod folder (saving mgrr_blades.ini)
+Write-Host (Msg "[3/3] 正在清理原生插件与音频文件..." "[3/3] Removing native plugin & custom audio files...") -ForegroundColor Cyan
 $dllDst = Join-Path $GameRoot "avifil32.dll"
 $dllBk  = Join-Path $GameRoot "avifil32.dll.backup-before-hf"
 if (Test-Path -LiteralPath $dllDst) {
@@ -175,7 +186,7 @@ if (Test-Path -LiteralPath $modSubDir) {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host "  卸载完成！所有原版文件已完整还原。" -ForegroundColor Green
-Write-Host "  (原模组配置与卸载归档已保存在: $quarantineDir)" -ForegroundColor Gray
+Write-Host (Msg "  卸载完成！所有原版文件已完整还原。" "  Uninstall Complete! All vanilla files have been restored.") -ForegroundColor Green
+Write-Host (Msg "  (原模组配置与卸载归档已保存在: $quarantineDir)" "  (Saved mod config & archive stored at: $quarantineDir)") -ForegroundColor Gray
 Write-Host "============================================================" -ForegroundColor Green
 exit 0

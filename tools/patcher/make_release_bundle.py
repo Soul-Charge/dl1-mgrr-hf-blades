@@ -314,6 +314,7 @@ def main() -> int:
     shutil.copy2(os.path.join(tpl_dir, "Backup_Saves.bat"), os.path.join(stage_root, "Backup_Saves.bat"))
     shutil.copy2(os.path.join(tpl_dir, "Install_Mod.bat"), os.path.join(stage_root, "Install_Mod.bat"))
     shutil.copy2(os.path.join(tpl_dir, "Uninstall_Mod.bat"), os.path.join(stage_root, "Uninstall_Mod.bat"))
+    shutil.copy2(os.path.join(tpl_dir, "README_EN.txt"), os.path.join(stage_root, "README_EN.txt"))
     shutil.copy2(os.path.join(tpl_dir, "README_INSTALL.txt"), os.path.join(stage_root, "安装说明_README.txt"))
     shutil.copy2(os.path.join(REPO_ROOT, "LICENSE"), os.path.join(stage_root, "LICENSE.txt"))
     shutil.copy2(os.path.join(tpl_dir, "backup_saves.ps1"), os.path.join(inst_dir, "backup_saves.ps1"))

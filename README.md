@@ -1,5 +1,7 @@
 # DL1 × MGRR 高频刀模组（公开版）
 
+> 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Latest Beta Release](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**
+
 > [!WARNING]
 > **公开测试版（Pre-release `v0.1.0-beta.1`）与系统兼容性声明**
 > - **测试版风险提示**：当前发布版本尚未经过大规模全面实测，**模组可能存在未知 Bug**。安装与游玩前**请先双击压缩包自带的 `Backup_Saves.bat` 一键自动备份游戏存档**（备份直接保存在脚本执行目录），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) 反馈。

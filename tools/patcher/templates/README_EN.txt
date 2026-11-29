@@ -1,0 +1,70 @@
+======================================================================
+  Dying Light 1 x Metal Gear Rising: Revengeance - HF Blades Mod
+  Version: v0.1.0-beta.1 (Public Beta) | Quick Install & Usage Guide
+======================================================================
+
+[IMPORTANT NOTICE - PLEASE READ FIRST]
+1. PUBLIC BETA WARNING: This release is an early public beta and has not yet
+   undergone extensive full-playthrough testing. Bugs may exist!
+   Please run [Backup_Saves.bat] first to back up your save files!
+2. OS COMPATIBILITY: Developed and tested on [Windows 10 64-bit] with Steam
+   Dying Light (latest v1.55). [Windows 11 compatibility is UNTESTED].
+3. Bug reports & feedback:
+   https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues
+
+----------------------------------------------------------------------
+1. 3-Step Easy Installation (No Python or extra tools required)
+----------------------------------------------------------------------
+Step 1: Completely close Dying Light, then EXTRACT ALL files from this ZIP
+        archive into any folder (do NOT run directly inside WinRAR/7-Zip!).
+Step 2 (Recommended): Double-click [Backup_Saves.bat] to back up your saves!
+        - Automatically locates your Steam (AppID 239140) & local saves and
+          backs them up directly into this folder (DL1_SaveBackup_<timestamp>\).
+Step 3: Double-click [Install_Mod.bat]:
+        - Auto-detects your Steam Dying Light folder -> press [Enter] to confirm
+          (or pick the folder containing DyingLightGame.exe if prompted).
+        - Choose in-game text language -> press [Enter] for English (on non-Chinese
+          Windows) or select [1]/[2] as prompted.
+        - Wait ~10-30 seconds until "Installation Complete!" appears, then launch!
+
+  * Automatic Compatibility:
+    - Vanilla game (no mod manager): Automatically backs up and installs into
+      DW\Data3.pak out of the box.
+    - DLMM (Dying Light Mod Manager) users: Automatically detects mods\mods.ini
+      and mounts alongside your existing mods without conflict.
+    - Players without "The Following" DLC: Automatically skips wasteland_PC.rpack.
+
+----------------------------------------------------------------------
+2. How to Craft Weapons & Use Skills In-Game
+----------------------------------------------------------------------
+1. Crafting Blueprints (Press [I] -> Blueprints tab; 4 blueprints unlocked by default):
+   - [HF Blade (Orange)]: Crafted from materials (Batteries x30, Electronic Parts x10,
+     Power Cable x30, Metal Parts x30, Blade x10). No base weapon needed.
+   - [HF Murasama (Platinum)]: Crafted using [Tahir's Weapon] + materials (Batteries x50,
+     Electronic Parts x25, Power Cable x30, Metal Parts x30, Blade x20).
+   - [HF Blade - Resonance Tuning]: Consumes any melee weapon + 5 Batteries to 1:1
+     imprint the donor weapon's full panel damage onto HF Blade.
+   - [HF Murasama - Resonance Tuning]: Consumes any melee weapon + 5 Batteries to
+     inherit its panel damage PLUS an extra quality multiplier (1.10x to 1.60x).
+
+2. Special Controls & Abilities:
+   - [Press X - Blade Mode]:
+     While holding either blade, press [X] to spend 10 Batteries for 10s of
+     overdrive (1.40x swing speed + armor-piercing true damage + 1.20x damage
+     multiplier, with minimal battery & timer HUD).
+   - [Hold Left Mouse Button - Murasama Iai Quick-Draw Slash]:
+     Requires the vanilla "Power Attack" melee skill & 10 Batteries.
+     While holding HF Murasama, [HOLD LMB] to sheathe at your left hip (360-degree
+     crimson HF arc aura), then [RELEASE LMB] to spend 10 Batteries and unleash
+     a high-speed horizontal slash with 4 staggered 3D crimson slash waves,
+     knocking down and slicing enemies within a 6.0m radius (2.20x damage)!
+   - [Optional F8 Tuning Menu]: Disabled by default. To enable in-game live tuning,
+     open mods\MGRR_HF_Blades\mgrr_blades.ini and set EnableTuningMenu=1.
+
+----------------------------------------------------------------------
+3. One-Click Clean Uninstallation
+----------------------------------------------------------------------
+1. Completely exit Dying Light.
+2. Double-click [Uninstall_Mod.bat] and press [Enter].
+3. All modified game archives are losslessly restored from *.backup-vanilla
+   and mod files are cleanly removed (no need to re-download the game).
