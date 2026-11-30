@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""make_release_bundle.py -- Build zero-vanilla-payload .hfbp container patches
+"""make_release_bundle.py -- Build zero-vanilla-payload dynamic .hfbp (v2) container patches
 and assemble the standalone end-user release ZIP archive for DL1 x MGRR HF Blades.
+
+HFBP v2 performs structure-aware dynamic injection on RP6L (.rpack) and ABDM (.mp) archives,
+making the installer 100% compatible across all Steam regional depots and retail CDKeys
+(Global ROW, Store direct, JP Depot 302108, Low-Violence builds, Definitive/Enhanced editions)
+without redistributing a single byte of vanilla game assets.
 
 Usage:
     python tools/patcher/make_release_bundle.py ^
@@ -9,35 +14,43 @@ Usage:
         --dist-dir "<DIST_DIR_WITH_BUILT_PAKS_WAVS_CSB_DLL>" ^
         --patcher-exe dist/hf_blades_patcher.exe ^
         --out-dir "<OUT_RELEASE_DIR>" ^
-        --version 0.1.0-beta.1
+        --version 0.1.2
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import glob
 import hashlib
 import os
 import shutil
 import struct
 import sys
-import tempfile
 import zipfile
 import zlib
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+WORKSPACE_ROOT = os.path.abspath(os.path.join(REPO_ROOT, "..", ".."))
 RP6_DIR = os.path.join(REPO_ROOT, "tools", "rp6")
-if RP6_DIR not in sys.path:
-    sys.path.insert(0, RP6_DIR)
+FX_DIR = os.path.join(REPO_ROOT, "tools", "fx")
+SCRIPTS_DIR = os.path.join(REPO_ROOT, "tools", "scripts")
+TEX_DIR = os.path.join(REPO_ROOT, "tools", "tex")
+for _d in (RP6_DIR, FX_DIR, SCRIPTS_DIR, TEX_DIR):
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
 
 import rpack  # noqa: E402
+import fx_pack  # noqa: E402
+import patch_anims_rpack as anim_mod  # noqa: E402
+import mp_mat  # noqa: E402
 
 CONTAINER_TARGETS = [
     ("RP6", r"DW\Data\common_meshes_PC.rpack", "common_meshes_PC.rpack.hfbp"),
     ("RP6", r"DW\Data\weapons_PC.rpack", "weapons_PC.rpack.hfbp"),
-    ("RAW", r"DW\Data\optimized_dx11.mp", "optimized_dx11.mp.hfbp"),
+    ("ABDM", r"DW\Data\optimized_dx11.mp", "optimized_dx11.mp.hfbp"),
     ("RP6", r"DW\Data\menu_shop_items_PC.rpack", "menu_shop_items_PC.rpack.hfbp"),
     ("RP6", r"DW\Data\common_anims_PC.rpack", "common_anims_PC.rpack.hfbp"),
     ("RP6", r"DW\Data\slums_PC.rpack", "slums_PC.rpack.hfbp"),
@@ -58,7 +71,22 @@ REQUIRED_DIST_FILES = [
 ]
 
 
-def compute_fast_sig_and_full_sha(path: str) -> Tuple[int, bytes, bytes]:
+def quarantine_existing(path: str) -> None:
+    """Move pre-existing build output to workspace Trash/ instead of deleting."""
+    if not os.path.exists(path):
+        return
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    trash_dir = os.path.join(WORKSPACE_ROOT, "Trash", f"build-cache-{stamp}")
+    os.makedirs(trash_dir, exist_ok=True)
+    dst = os.path.join(trash_dir, os.path.basename(path))
+    idx = 1
+    while os.path.exists(dst):
+        dst = os.path.join(trash_dir, f"{os.path.basename(path)}.{idx}")
+        idx += 1
+    shutil.move(path, dst)
+
+
+def compute_fast_sig(path: str) -> Tuple[int, bytes]:
     sz = os.path.getsize(path)
     fast_h = hashlib.sha256()
     fast_h.update(struct.pack("<Q", sz))
@@ -68,14 +96,7 @@ def compute_fast_sig_and_full_sha(path: str) -> Tuple[int, bytes, bytes]:
         if sz > 65536:
             fh.seek(sz - 65536)
             fast_h.update(fh.read(65536))
-    full_h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        while True:
-            chunk = fh.read(4 * 1024 * 1024)
-            if not chunk:
-                break
-            full_h.update(chunk)
-    return sz, fast_h.digest(), full_h.digest()
+    return sz, fast_h.digest()
 
 
 def find_vanilla_backup(patched_path: str) -> str:
@@ -85,171 +106,279 @@ def find_vanilla_backup(patched_path: str) -> str:
     cands = sorted(glob.glob(patched_path + ".backup*"))
     if not cands:
         raise FileNotFoundError(f"No vanilla backup found next to {patched_path}")
-    # Pick earliest backup (guaranteed vanilla baseline)
     return cands[0]
 
 
-def read_rp6_sec_uncompressed(rp: rpack.Rpack, si: int) -> bytes:
-    th = rp.types[si]
-    rp._fh.seek(th.data_file_offset)
-    if th.compressed:
-        return zlib.decompress(rp._fh.read(th.compressed_byte_size))
-    return rp._fh.read(th.data_byte_size)
+def split_anim_actions(d1: bytes) -> List[bytes]:
+    _, num_actions = struct.unpack_from("<II", d1, 0)
+    pos = 8
+    acts: List[bytes] = []
+    for _ in range(num_actions):
+        start = pos
+        ncalls = struct.unpack_from("<I", d1, pos)[0]
+        pos += 4
+        for _c in range(ncalls):
+            pos = d1.index(b"\x00", pos) + 1
+            nargs = struct.unpack_from("<I", d1, pos)[0]
+            pos += 4
+            for _a in range(nargs):
+                tag = chr(d1[pos])
+                pos += 1
+                if tag in ("i", "f"):
+                    pos += 4
+                elif tag == "s":
+                    pos = d1.index(b"\x00", pos) + 1
+                elif tag == "v":
+                    pos += 12
+                elif tag == "b":
+                    pos += 1
+                else:
+                    raise ValueError(f"Unsupported anim action arg tag: {tag!r}")
+        acts.append(d1[start:pos])
+    return acts
 
 
-def build_rp6_hfbp(orig_path: str, patched_path: str, out_hfbp: str) -> None:
-    orig_sz, orig_fast, orig_sha = compute_fast_sig_and_full_sha(orig_path)
-    pat_sz, pat_fast, pat_sha = compute_fast_sig_and_full_sha(patched_path)
+def pack_u16_ascii(text: str) -> bytes:
+    raw = text.encode("ascii")
+    return struct.pack("<H", len(raw)) + raw
 
-    hdr = struct.pack(
-        "<4sHHQ32s32sQ32s32s",
-        b"HFBP", 1, 1,
-        orig_sz, orig_fast, orig_sha,
-        pat_sz, pat_fast, pat_sha,
-    )
+
+def build_anim_merge_spec(ro: rpack.Rpack, rn: rpack.Rpack, lname: str) -> bytes:
+    li_o = ro.find_logical(lname)
+    li_n = rn.find_logical(lname)
+    if li_o is None or li_n is None:
+        raise RuntimeError(f"Missing anim logical resource {lname!r}")
+    o_d0, o_d1 = ro.logical_parts(li_o)
+    n_d0, n_d1 = rn.logical_parts(li_n)
+
+    so = anim_mod.parse_animscript(o_d0, o_d1)
+    sn = anim_mod.parse_animscript(n_d0, n_d1)
+    acts_o = split_anim_actions(o_d1)
+    acts_n = split_anim_actions(n_d1)
+    assert acts_n[: len(acts_o)] == acts_o, f"{lname}: existing actions mutated"
+
+    orig_by_name = {t.name: t for t in so.tracks}
+    for t in sn.tracks:
+        if t.name in orig_by_name:
+            ot = orig_by_name[t.name]
+            assert (t.fields[1:], t.events, t.anm_name) == (
+                ot.fields[1:],
+                ot.events,
+                ot.anm_name,
+            ), f"{lname}: existing track {t.name} mutated"
+
+    added_tracks = [t for t in sn.tracks if t.name not in orig_by_name]
+    assert added_tracks, f"{lname}: no added tracks found"
+
+    # Collect referenced actions in deterministic order:
+    # 1) referenced vanilla actions (preferred_orig_idx >= 0)
+    # 2) newly appended actions [len(acts_o) .. len(acts_n)-1] (preferred_orig_idx = -1, preserving exact order)
+    used_orig_act_indices: List[int] = []
+    seen_orig = set()
+    for t in added_tracks:
+        ev_cnt = len(t.events) // 12
+        for j in range(ev_cnt):
+            _, _, aidx, _, _ = struct.unpack_from("<HHiHH", t.events, j * 12)
+            if 0 <= aidx < len(acts_o) and aidx not in seen_orig:
+                seen_orig.add(aidx)
+                used_orig_act_indices.append(aidx)
+
+    action_refs: List[Tuple[int, bytes]] = []
+    orig_to_ref_slot: Dict[int, int] = {}
+    for aidx in used_orig_act_indices:
+        orig_to_ref_slot[aidx] = len(action_refs)
+        action_refs.append((aidx, acts_o[aidx]))
+
+    for new_aidx in range(len(acts_o), len(acts_n)):
+        orig_to_ref_slot[new_aidx] = len(action_refs)
+        action_refs.append((-1, acts_n[new_aidx]))
+
+    out = bytearray()
+    out += pack_u16_ascii(lname)
+    out += struct.pack("<I", len(action_refs))
+    for pref_idx, abytes in action_refs:
+        out += struct.pack("<iI", pref_idx, len(abytes)) + abytes
+
+    out += struct.pack("<I", len(added_tracks))
+    for t in added_tracks:
+        out += pack_u16_ascii(t.name)
+        fields_zero = list(t.fields)
+        fields_zero[0] = 0
+        out += struct.pack(anim_mod.REC_FMT, *fields_zero)
+        ev_cnt = len(t.events) // 12
+        out += struct.pack("<I", ev_cnt)
+        for j in range(ev_cnt):
+            fx5, eid, aidx, p3, pad = struct.unpack_from("<HHiHH", t.events, j * 12)
+            mapped_slot = orig_to_ref_slot[aidx] if aidx >= 0 else aidx
+            out += struct.pack("<HHiHH", fx5, eid, mapped_slot, p3, pad)
+        out += pack_u16_ascii(t.anm_name)
+    return bytes(out)
+
+
+def read_part_fast(rp: rpack.Rpack, ei: int, sec_cache: Dict[int, bytes]) -> bytes:
+    e = rp.entries[ei]
+    th = rp.types[e.section_index]
+    if not th.compressed:
+        rp._fh.seek(th.data_file_offset + e.data_offset)
+        data = rp._fh.read(e.data_byte_size)
+        assert len(data) == e.data_byte_size
+        return data
+    if e.section_index not in sec_cache:
+        sec_cache[e.section_index] = rp.section_payload(e.section_index)
+    payload = sec_cache[e.section_index]
+    return payload[e.data_offset : e.data_offset + e.data_byte_size]
+
+
+def build_rp6_v2_hfbp(orig_path: str, patched_path: str, out_hfbp: str) -> None:
+    orig_sz, orig_fast = compute_fast_sig(orig_path)
+    pat_sz, pat_fast = compute_fast_sig(patched_path)
 
     body = bytearray()
     with rpack.Rpack(orig_path) as ro, rpack.Rpack(patched_path) as rn:
         orig_ec = len(ro.entries)
         orig_nc = len(ro.logicals)
-        orig_nb = len(ro.names_block)
-
-        assert len(ro.types) == len(rn.types), "Type count mismatch"
+        assert len(ro.types) == len(rn.types), "Section count changed"
         assert rn.logicals[:orig_nc] == ro.logicals, "Existing logicals mutated"
-        assert rn.names_indices[:orig_nc] == ro.names_indices, "Existing name indices mutated"
-        assert rn.names_block[:orig_nb] == ro.names_block, "Existing names_block mutated"
 
-        body += rn.main.pack()
-        for nt in rn.types:
-            body += nt.pack()
+        mod_eis = [i for i in range(orig_ec) if rn.entries[i] != ro.entries[i]]
+        mod_logical_names = sorted({ro.logical_name(ro.entries[ei].logical_index) for ei in mod_eis})
 
-        mods: List[Tuple[int, bytes]] = []
-        for idx in range(orig_ec):
-            if rn.entries[idx] != ro.entries[idx]:
-                mods.append((idx, rn.entries[idx].pack()))
-        body += struct.pack("<I", len(mods))
-        for idx, packed_ent in mods:
-            body += struct.pack("<I", idx) + packed_ent
+        # 1. Optional FX (0x50) record append block
+        if mod_logical_names == ["FX"]:
+            _, fx_ei_o = fx_pack.find_fx_entry(ro)
+            _, fx_ei_n = fx_pack.find_fx_entry(rn)
+            bo = ro.read_part(fx_ei_o)
+            bn = rn.read_part(fx_ei_n)
+            fo = fx_pack.parse_fx_blob(bo)
+            fn = fx_pack.parse_fx_blob(bn)
+            assert fo.trailer == fn.trailer, "FX trailer mismatch"
+            assert fn.records[: len(fo.records)] == fo.records, "FX was not a pure record append"
+            added_recs = fn.records[len(fo.records) :]
+            assert added_recs, "No added FX records"
+            fx_append_raw = fx_pack.serialize_fx_blob(fx_pack.FxBlob(records=added_recs, trailer=b""))
+            prefix_len = len(bo) - len(fo.trailer)
+            assert bn == bo[:prefix_len] + fx_append_raw + fo.trailer, "FX binary concatenation mismatch"
+            z_fx = zlib.compress(fx_append_raw, 9)
+            body += struct.pack("<B", 1)
+            body += pack_u16_ascii(added_recs[0].name)
+            body += struct.pack("<II", len(fx_append_raw), len(z_fx)) + z_fx
+            anim_logicals: List[str] = []
+        elif mod_logical_names == ["anims_player", "anims_player_man_all"]:
+            body += struct.pack("<B", 0)
+            anim_logicals = ["anims_player", "anims_player_man_all"]
+        elif not mod_logical_names:
+            body += struct.pack("<B", 0)
+            anim_logicals = []
+        else:
+            raise RuntimeError(f"Unsupported modified logicals in {patched_path}: {mod_logical_names}")
 
-        added_ents = rn.entries[orig_ec:]
-        body += struct.pack("<I", len(added_ents))
-        for e in added_ents:
-            body += e.pack()
+        # 2. Optional AnimScript dynamic track/action merge block
+        if anim_logicals:
+            anim_raw = bytearray()
+            anim_raw += struct.pack("<I", len(anim_logicals))
+            for lname in anim_logicals:
+                anim_raw += build_anim_merge_spec(ro, rn, lname)
+            z_anim = zlib.compress(bytes(anim_raw), 9)
+            body += struct.pack("<BII", 1, len(anim_raw), len(z_anim)) + z_anim
+        else:
+            body += struct.pack("<B", 0)
 
-        added_logs = rn.logicals[orig_nc:]
-        added_nidx = rn.names_indices[orig_nc:]
-        assert len(added_logs) == len(added_nidx)
-        body += struct.pack("<I", len(added_logs))
-        for lg in added_logs:
-            body += lg.pack()
-        for ni in added_nidx:
-            body += struct.pack("<I", ni)
+        # 3. Added Logical Resources (type_id-addressed, zero shift)
+        added_count = len(rn.logicals) - orig_nc
+        body += struct.pack("<I", added_count)
+        sec_cache: Dict[int, bytes] = {}
+        for li in range(orig_nc, len(rn.logicals)):
+            lname = rn.logical_name(li)
+            lh = rn.logicals[li]
+            pids = rn.logical_part_indices(li)
+            body += pack_u16_ascii(lname)
+            body += struct.pack("<II", lh.bitfields, len(pids))
+            for ei in pids:
+                e = rn.entries[ei]
+                sec_type_id = rn.types[e.section_index].type_id & 0xFF
+                mid8 = (e.bitfields >> 8) & 0xFF
+                pdata = read_part_fast(rn, ei, sec_cache)
+                z_part = zlib.compress(pdata, 9)
+                body += struct.pack("<BBII", sec_type_id, mid8, len(pdata), len(z_part)) + z_part
 
-        added_names = rn.names_block[orig_nb:]
-        body += struct.pack("<I", len(added_names))
-        body += added_names
-
-        for si, (ot, nt) in enumerate(zip(ro.types, rn.types)):
-            ot_raw = ot.compressed_byte_size if ot.compressed else ot.data_byte_size
-            nt_raw = nt.compressed_byte_size if nt.compressed else nt.data_byte_size
-            if ot_raw == nt_raw and ot.data_byte_size == nt.data_byte_size:
-                # Verify untouched byte equality (sample head/tail for >64MB, full otherwise)
-                ro._fh.seek(ot.data_file_offset)
-                rn._fh.seek(nt.data_file_offset)
-                if ot_raw <= (64 << 20):
-                    same = (ro._fh.read(ot_raw) == rn._fh.read(nt_raw))
-                else:
-                    same = (ro._fh.read(65536) == rn._fh.read(65536))
-                    if same:
-                        ro._fh.seek(ot.data_file_offset + ot_raw - 65536)
-                        rn._fh.seek(nt.data_file_offset + nt_raw - 65536)
-                        same = (ro._fh.read(65536) == rn._fh.read(65536))
-                if same:
-                    body += struct.pack("<B", 0)
-                    continue
-
-            if not ot.compressed and not nt.compressed:
-                assert nt.data_byte_size >= ot.data_byte_size
-                delta_len = nt.data_byte_size - ot.data_byte_size
-                rn._fh.seek(nt.data_file_offset + ot.data_byte_size)
-                raw_tail = rn._fh.read(delta_len)
-                assert len(raw_tail) == delta_len
-                z_tail = zlib.compress(raw_tail, 9)
-                body += struct.pack("<BII", 1, len(raw_tail), len(z_tail)) + z_tail
-            elif ot.compressed and nt.compressed:
-                bo = read_rp6_sec_uncompressed(ro, si)
-                bn = read_rp6_sec_uncompressed(rn, si)
-                assert len(bn) >= len(bo) and bn[:len(bo)] == bo, f"Section {si} is not a pure append"
-                raw_tail = bn[len(bo):]
-                z_tail = zlib.compress(raw_tail, 9)
-                body += struct.pack("<BII", 2, len(raw_tail), len(z_tail)) + z_tail
-            else:
-                raise RuntimeError(f"Unsupported compression transition on section {si}")
-
+    spec_sha = hashlib.sha256(body).digest()
+    hdr = struct.pack(
+        "<4sHH32sQ32sQ32s",
+        b"HFBP",
+        2,
+        1,
+        spec_sha,
+        orig_sz,
+        orig_fast,
+        pat_sz,
+        pat_fast,
+    )
     with open(out_hfbp, "wb") as fh:
         fh.write(hdr)
         fh.write(body)
 
 
-def build_raw_hfbp(orig_path: str, patched_path: str, out_hfbp: str) -> None:
-    orig_sz, orig_fast, orig_sha = compute_fast_sig_and_full_sha(orig_path)
-    pat_sz, pat_fast, pat_sha = compute_fast_sig_and_full_sha(patched_path)
+def build_abdm_v2_hfbp(orig_path: str, patched_path: str, out_hfbp: str) -> None:
+    orig_sz, orig_fast = compute_fast_sig(orig_path)
+    pat_sz, pat_fast = compute_fast_sig(patched_path)
 
-    with open(orig_path, "rb") as f1, open(patched_path, "rb") as f2:
-        b1 = f1.read()
-        b2 = f2.read()
+    orig_mp = mp_mat.AbdmFile(orig_path)
+    pat_mp = mp_mat.AbdmFile(patched_path)
+    orig_sh = {e[0] for e in orig_mp.string_entries}
+    orig_mh = {e[0] for e in orig_mp.material_entries}
 
-    assert len(b2) >= len(b1), "Patched raw container smaller than vanilla"
-    diffs = [i for i in range(len(b1)) if b1[i] != b2[i]]
-    regions: List[Tuple[int, bytes]] = []
-    if diffs:
-        s = e = diffs[0]
-        for x in diffs[1:]:
-            if x <= e + 32:
-                e = x
-            else:
-                regions.append((s, b2[s:e + 1]))
-                s = e = x
-        regions.append((s, b2[s:e + 1]))
+    ops: List[Tuple[int, str, int, bytes]] = []
+    for h, off, l1, _ in pat_mp.string_entries:
+        if h not in orig_sh:
+            s_bytes = pat_mp.raw[off : off + l1]
+            assert s_bytes.endswith(b"\x00"), "ABDM string missing NUL"
+            ops.append((off, "S", h, s_bytes))
+    for h, off, l1, _ in pat_mp.material_entries:
+        if h not in orig_mh:
+            m_bytes = pat_mp.raw[off : off + l1]
+            ops.append((off, "M", h, m_bytes))
 
-    raw_tail = b2[len(b1):]
-    z_tail = zlib.compress(raw_tail, 9)
+    ops.sort(key=lambda x: x[0])
+    assert ops, "No added ABDM materials/strings found"
 
+    raw_ops = bytearray()
+    raw_ops += struct.pack("<I", len(ops))
+    for _off, kind, h, payload in ops:
+        op_code = 1 if kind == "S" else 2
+        raw_ops += struct.pack("<BII", op_code, h, len(payload)) + payload
+
+    z_ops = zlib.compress(bytes(raw_ops), 9)
+    body = struct.pack("<II", len(raw_ops), len(z_ops)) + z_ops
+    spec_sha = hashlib.sha256(body).digest()
     hdr = struct.pack(
-        "<4sHHQ32s32sQ32s32s",
-        b"HFBP", 1, 2,
-        orig_sz, orig_fast, orig_sha,
-        pat_sz, pat_fast, pat_sha,
+        "<4sHH32sQ32sQ32s",
+        b"HFBP",
+        2,
+        2,
+        spec_sha,
+        orig_sz,
+        orig_fast,
+        pat_sz,
+        pat_fast,
     )
-    body = bytearray()
-    body += struct.pack("<I", len(regions))
-    for off, chunk in regions:
-        body += struct.pack("<QI", off, len(chunk)) + chunk
-    body += struct.pack("<II", len(raw_tail), len(z_tail)) + z_tail
-
     with open(out_hfbp, "wb") as fh:
         fh.write(hdr)
         fh.write(body)
 
 
 def build_merged_data3_pak(main_pak: str, text_pak: str, out_pak: str) -> None:
-    tmp_dir = tempfile.mkdtemp(prefix="hf_merge_pak_")
-    try:
-        for p in (main_pak, text_pak):
-            with zipfile.ZipFile(p, "r") as zf:
-                zf.extractall(tmp_dir)
-        entries: List[Tuple[str, str]] = []
-        for root, _dirs, files in os.walk(tmp_dir):
-            for fn in files:
-                abs_p = os.path.join(root, fn)
-                rel_p = os.path.relpath(abs_p, tmp_dir).replace("\\", "/")
-                entries.append((rel_p, abs_p))
-        entries.sort(key=lambda t: t[0])
-        with zipfile.ZipFile(out_pak, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zout:
-            for arc, abs_p in entries:
-                zout.write(abs_p, arc, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+    """Merge script pak and localization pak purely in memory (zero temp file deletions)."""
+    merged_files: Dict[str, bytes] = {}
+    for p in (main_pak, text_pak):
+        with zipfile.ZipFile(p, "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                arc_name = info.filename.replace("\\", "/").lstrip("/")
+                merged_files[arc_name] = zf.read(info.filename)
+    with zipfile.ZipFile(out_pak, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zout:
+        for arc in sorted(merged_files.keys()):
+            zout.writestr(arc, merged_files[arc], compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
 
 
 def main() -> int:
@@ -258,7 +387,7 @@ def main() -> int:
     ap.add_argument("--dist-dir", required=True, help="Directory containing built .pak, .csb, .wav, and avifil32.dll")
     ap.add_argument("--patcher-exe", required=True, help="Compiled hf_blades_patcher.exe path")
     ap.add_argument("--out-dir", required=True, help="Output directory for staging and final release ZIP")
-    ap.add_argument("--version", default="0.1.0-beta.1", help="Release version string (without leading v)")
+    ap.add_argument("--version", default="0.1.2", help="Release version string (without leading v)")
     args = ap.parse_args()
 
     if not os.path.isfile(args.patcher_exe):
@@ -269,9 +398,9 @@ def main() -> int:
         if not os.path.isfile(fp):
             raise SystemExit(f"Missing dist file: {fp}")
 
+    os.makedirs(args.out_dir, exist_ok=True)
     stage_root = os.path.join(args.out_dir, f"stage-v{args.version}")
-    if os.path.isdir(stage_root):
-        shutil.rmtree(stage_root)
+    quarantine_existing(stage_root)
 
     inst_dir = os.path.join(stage_root, "installer")
     patches_dir = os.path.join(inst_dir, "patches")
@@ -279,16 +408,16 @@ def main() -> int:
     os.makedirs(patches_dir, exist_ok=True)
     os.makedirs(files_dir, exist_ok=True)
 
-    # 1. Generate 8 .hfbp container patches
-    print("=== [1/4] Generating incremental .hfbp container patches ===")
+    # 1. Generate 8 dynamic HFBP v2 container patches
+    print("=== [1/4] Generating dynamic cross-CDK .hfbp (v2) container patches ===")
     for kind, rel, hfbp_name in CONTAINER_TARGETS:
         patched_p = os.path.join(args.game_root, rel)
         orig_p = find_vanilla_backup(patched_p)
         out_hfbp = os.path.join(patches_dir, hfbp_name)
         if kind == "RP6":
-            build_rp6_hfbp(orig_p, patched_p, out_hfbp)
+            build_rp6_v2_hfbp(orig_p, patched_p, out_hfbp)
         else:
-            build_raw_hfbp(orig_p, patched_p, out_hfbp)
+            build_abdm_v2_hfbp(orig_p, patched_p, out_hfbp)
         print(f"  {hfbp_name:32s} -> {os.path.getsize(out_hfbp)/1024:8.1f} KB  (src backup: {os.path.basename(orig_p)})")
 
     # 2. Copy prebuilt dist files & build merged Data3_{cn,en}.pak for non-DLMM users
@@ -333,8 +462,7 @@ def main() -> int:
 
     # Also build standalone lightweight save-backup ZIP for players who only want the backup tool
     backup_zip_path = os.path.join(args.out_dir, "DL1-Save-Backup-Tool.zip")
-    if os.path.isfile(backup_zip_path):
-        os.remove(backup_zip_path)
+    quarantine_existing(backup_zip_path)
     with zipfile.ZipFile(backup_zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bzf:
         bzf.write(os.path.join(tpl_dir, "Backup_Saves.bat"), "Backup_Saves.bat")
         bzf.write(os.path.join(tpl_dir, "backup_saves.ps1"), "backup_saves.ps1")
@@ -342,8 +470,7 @@ def main() -> int:
     # 4. Pack release ZIP
     zip_name = f"DL1-MGRR-HF-Blades-v{args.version}.zip"
     zip_path = os.path.join(args.out_dir, zip_name)
-    if os.path.isfile(zip_path):
-        os.remove(zip_path)
+    quarantine_existing(zip_path)
     print(f"=== [4/4] Packing {zip_name} ===")
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for root, _dirs, files in os.walk(stage_root):

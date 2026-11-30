@@ -154,7 +154,7 @@ inline void LogInit(const char* gameDir) {
     std::snprintf(g_logPath, sizeof(g_logPath), "%s\\mods\\MGRR_HF_Blades\\mgrr_blades.log", gameDir);
     FILE* f = std::fopen(g_logPath, "w");
     if (f) {
-        std::fprintf(f, "=== MGRR HF Blades Native Plugin v1.6 (v0.1.1-beta) ===\n");
+        std::fprintf(f, "=== MGRR HF Blades Native Plugin v1.6 (v0.1.2) ===\n");
         std::fclose(f);
     }
 }

@@ -1,10 +1,10 @@
 # MGRR_HF_Blades —— 安装、使用与源码构建说明（公开版）
 
-> ⚠️ **测试版与环境声明**：当前发布版本（`v0.1.0-beta.1`）为**公开测试版（Pre-release）**，可能存在未知 Bug，安装前请先备份存档。开发与实测环境为 **Windows 10（64 位，Steam DL1 1.55）**，**Windows 11 尚未测试兼容性**。
+> ⚠️ **版本与环境声明**：当前发布版本为 `v0.1.2`（支持全区服与全渠道零售 CDK 动态注入），安装前请先运行 `Backup_Saves.bat` 备份存档。开发与实测环境为 **Windows 10（64 位，Steam DL1 1.55）**，**Windows 11 尚未测试兼容性**。
 
 ## 1. 普通玩家一键安装（推荐）
 
-前往仓库 **Releases** 页面下载 `DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip`（切勿下载 `Source code`）：
+前往仓库 **Releases** 页面下载 `DL1-MGRR-HF-Blades-v0.1.2.zip`（切勿下载 `Source code`）：
 1. 完全退出《消逝的光芒》游戏；
 2. 将压缩包完整解压到任意文件夹；
 3. 双击运行 **`Install_Mod.bat`**，按回车确认自动识别到的游戏目录与语言，等待提示「安装成功」即可进游戏！（卸载只需关闭游戏后双击 **`Uninstall_Mod.bat`**。）

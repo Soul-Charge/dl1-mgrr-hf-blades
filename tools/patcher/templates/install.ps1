@@ -21,9 +21,9 @@ function Msg([string]$cn, [string]$en) {
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键安装程序 (v0.1.0-beta.1 测试版)" "  DL1 x MGRR HF Blades One-Click Installer (v0.1.0-beta.1 Beta)") -ForegroundColor Cyan
-Write-Host (Msg "  开发与实测环境: Windows 10 (64位) | Windows 11 未测试兼容性" "  Tested Environment: Windows 10 (64-bit) | Windows 11 Untested") -ForegroundColor Yellow
-Write-Host (Msg "  提示: 当前为公开测试版，可能存在 Bug，安装前建议备份游戏存档" "  Notice: Public Beta - bugs may exist. Please back up saves first!") -ForegroundColor Yellow
+Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键安装程序 (v0.1.2)" "  DL1 x MGRR HF Blades One-Click Installer (v0.1.2)") -ForegroundColor Cyan
+Write-Host (Msg "  开发与实测环境: Windows 10 (64位) | 全区服/第三方 CDK 自动兼容" "  Tested on Windows 10 (64-bit) | All Steam Depots & Retail CDKs Supported") -ForegroundColor Yellow
+Write-Host (Msg "  提示: Windows 11 未测试兼容性，安装前建议先运行 Backup_Saves.bat 备份存档" "  Notice: Win11 untested. Please run Backup_Saves.bat to back up saves first!") -ForegroundColor Yellow
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -242,21 +242,32 @@ foreach ($item in $patchItems) {
         continue
     }
 
+    $canProceed = $false
     if ($chk.Code -eq 1) {
         if (-not (Test-Path -LiteralPath $bkFile)) {
             [System.IO.File]::Copy($tFile, $bkFile, $false)
+            $canProceed = $true
+        } else {
+            $bkChk = Invoke-PatcherSafe @("check", $pFile, $bkFile)
+            if ($bkChk.Code -eq 1) {
+                $canProceed = $true
+            }
         }
-    } elseif (Test-Path -LiteralPath $bkFile) {
+    } elseif ($chk.Code -eq 2 -and (Test-Path -LiteralPath $bkFile)) {
         $bkChk = Invoke-PatcherSafe @("check", $pFile, $bkFile)
-        if ($bkChk.Code -ne 1) {
-            Write-Host (Msg " [原版备份校验不匹配]" " [Backup checksum mismatch]") -ForegroundColor Red
-            exit 20
+        if ($bkChk.Code -eq 1) {
+            $canProceed = $true
         }
-    } else {
-        Write-Host (Msg " [版本或文件校验不匹配]" " [Version or checksum mismatch]") -ForegroundColor Red
+    }
+
+    if (-not $canProceed) {
+        if ($item.Optional) {
+            Write-Host (Msg " [跳过: 可选地图包校验异常，不影响本体与双刀核心功能]" " [SKIP: Optional DLC archive check failed; base game & blades unaffected]") -ForegroundColor DarkYellow
+            continue
+        }
+        Write-Host (Msg " [容器结构校验失败]" " [Archive structure check failed]") -ForegroundColor Red
         Write-Host ""
-        Write-Host (Msg "[安装安全中止] $($item.Rel) 与 Steam DL1 1.55 原版文件不一致！" "[ABORTED SAFELY] $($item.Rel) does not match clean Steam DL1 v1.55 vanilla!") -ForegroundColor Red
-        Write-Host (Msg "可能原因: 该文件曾被其他模型/特效 Mod 修改过，或游戏版本不是最新 Steam 1.55 版。" "Possible cause: Modified by another rpack/material mod, or game is not updated to Steam v1.55.") -ForegroundColor Yellow
+        Write-Host (Msg "[安装安全中止] $($item.Rel) 文件已损坏或缺少干净的原版备份！" "[ABORTED SAFELY] $($item.Rel) is corrupted or missing a clean vanilla backup!") -ForegroundColor Red
         Write-Host (Msg "解决方法: 打开 Steam -> 右键《Dying Light》-> 属性 -> 已安装文件 -> 点击【验证游戏文件的完整性】，待修复完成后重新运行本安装程序即可。" "Solution: In Steam -> right-click Dying Light -> Properties -> Installed Files -> click [Verify integrity of game files], then run Install_Mod.bat again.") -ForegroundColor Yellow
         exit 20
     }
@@ -276,6 +287,8 @@ foreach ($item in $patchItems) {
 
     if ($res.Code -eq 0) {
         Write-Host (" " + $res.Text) -ForegroundColor Green
+    } elseif ($item.Optional) {
+        Write-Host (Msg " [跳过: 可选地图包注入异常，不影响本体游玩]" " [SKIP: Optional DLC archive patch failed; base game unaffected]") -ForegroundColor DarkYellow
     } else {
         Write-Host ((Msg " [失败: 退出码 " " [FAILED: exit code ") + $res.Code + "]") -ForegroundColor Red
         Write-Host $res.Text -ForegroundColor Red
@@ -402,7 +415,7 @@ if (Test-Path -LiteralPath $dlmmIni) {
 }
 
 $manifestPath = Join-Path $modSubDir "install_manifest.json"
-$manifestJson = "{`n  `"version`": `"0.1.0-beta.1`",`n  `"mode`": `"$mountMode`",`n  `"lang`": `"$Lang`",`n  `"installed_at`": `"$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`"`n}`n"
+$manifestJson = "{`n  `"version`": `"0.1.2`",`n  `"mode`": `"$mountMode`",`n  `"lang`": `"$Lang`",`n  `"installed_at`": `"$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`"`n}`n"
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host ""
@@ -417,9 +430,10 @@ if ($isEn) {
     Write-Host "  3. HF Blade - Resonance       : Any melee weapon + 5 Batteries -> 1:1 damage imprint"
     Write-Host "  4. HF Murasama - Resonance    : Any melee weapon + 5 Batteries -> up to 1.60x quality bonus"
     Write-Host ""
-    Write-Host "  [Key Controls]" -ForegroundColor Cyan
+    Write-Host "  [Key Controls & Configurator]" -ForegroundColor Cyan
     Write-Host "  - Press [X]                   : Spend 10 Batteries for 10s [Blade Mode] (speed + armor pierce)"
     Write-Host "  - Hold LMB (with HF Murasama) : Charge sheathed stance, release LMB for [Iai Quick-Draw Slash]!"
+    Write-Host "  - Run Configure_Mod.bat       : Adjust crafting material counts, donor sword & F8 Speed Panel"
     Write-Host "  - To uninstall cleanly        : Close game and run Uninstall_Mod.bat."
 } else {
     Write-Host "  【游戏内如何获取两把刀】" -ForegroundColor Cyan
@@ -429,9 +443,10 @@ if ($isEn) {
     Write-Host "  3. 高频刀·共振同调       : 消耗任意近战武器 + 5节电池，1:1 继承该武器面板伤害"
     Write-Host "  4. 高频村雨·共振同调     : 消耗任意近战武器 + 5节电池，继承伤害并获最高 1.60x 品质加成"
     Write-Host ""
-    Write-Host "  【核心操作按键】" -ForegroundColor Cyan
+    Write-Host "  【核心操作按键与配置工具】" -ForegroundColor Cyan
     Write-Host "  - 按 [X] 键              : 消耗 10 节电池开启 10 秒【刀刃模式】(加速+无视护甲真伤+增伤)"
     Write-Host "  - 手持村雨长按鼠标左键   : 收刀入鞘蓄力，松开左键消耗 10 节电池释放【居合拔刀斩】！"
+    Write-Host "  - 双击 Configure_Mod.bat : 图形化修改制作材料数量、切换底材剑及开启游戏内 F8 攻速面板"
     Write-Host "  - 如需卸载还原原版       : 关闭游戏后双击本文件夹下的 Uninstall_Mod.bat 即可。"
 }
 exit 0

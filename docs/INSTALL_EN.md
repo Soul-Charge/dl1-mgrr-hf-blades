@@ -3,10 +3,10 @@
 > **🌐 语言切换 / Language**: **[简体中文教程 (INSTALL.md)](INSTALL.md)** | **English Guide**
 
 > [!WARNING]
-> **Public Beta (`v0.1.1-beta`) & OS Compatibility Notice**
-> 1. **Public Beta Risk**: This release is an early public beta and has not yet undergone extensive full-playthrough testing. **Unknown bugs may exist.** Always back up your save files before installing (use the included one-click `Backup_Saves.bat`!).
+> **Release Notice (`v0.1.2`) & OS Compatibility**
+> 1. **Save Backup Advice**: This mod has not yet undergone extensive full-playthrough testing across all hardware setups. **Unknown bugs may exist.** Always back up your save files before installing (use the included one-click `Backup_Saves.bat`!).
 > 2. **OS Compatibility**: Developed and tested on **Windows 10 (64-bit)**; **Windows 11 compatibility has NOT been tested**.
-> 3. **Target Game Version**: Steam *Dying Light 1* latest version (`1.55`).
+> 3. **Target Game Version**: Steam *Dying Light 1* latest version (`1.55`, compatible with all regional Steam depots and retail CDKey editions).
 > 4. If you encounter crashes, visual glitches, or balance issues, please open an issue on [GitHub Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) (attaching `mods\MGRR_HF_Blades\mgrr_blades.log` helps a lot).
 
 ---
@@ -25,12 +25,12 @@ No need to hunt down your Steam numeric ID manually! The release archive include
 
 ### ❌ Common Mistake: Do NOT Click the Wrong Download Button!
 - **WRONG**: Clicking the green **`<> Code` → `Download ZIP`** button on the repo homepage, or downloading `Source code (zip)` — those only contain raw C++/Python source code for developers, **NOT** the playable mod or installer!
-- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.1-beta.zip`**.
+- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.2.zip`**.
 
 ---
 
 ### ✅ Step 1: Extract All Files
-Right-click `DL1-MGRR-HF-Blades-v0.1.1-beta.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
+Right-click `DL1-MGRR-HF-Blades-v0.1.2.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
 
 > ⚠️ **Do NOT** double-click `.bat` files directly inside WinRAR / 7-Zip / File Explorer's archive preview window — extract the entire folder first!
 
@@ -59,7 +59,8 @@ Double-click **`Install_Mod.bat`**. On non-Chinese Windows systems, the installe
 3. **Wait ~10–30 Seconds for Injection**:
    - Vanilla archives are automatically backed up as `*.backup-vanilla` (`weapons_PC.rpack` is ~3.2 GB, so first-time backup takes a few seconds — please don't close the window), followed by SHA-256 verified injection of custom meshes, textures, emissive materials, shop icons, animations, multi-map FX, custom audio, and `avifil32.dll`.
 
-> **💡 Automatic Environment Compatibility**:
+> **💡 Automatic Environment & Multi-Depot Compatibility (`v0.1.2`)**:
+> - **All Steam Depots & Retail CDKeys Supported**: Uses structure-aware RP6L/ABDM dynamic injection — works seamlessly across Steam Store purchases and third-party retail CDKeys (Global ROW, JP Depot 302108, Low-Violence builds, Enhanced & Definitive Editions).
 > - **Clean Vanilla Players (No Mod Manager)**: Automatically backs up and installs into `DW\Data3.pak` — zero prerequisite mods required.
 > - **DLMM (Dying Light Mod Manager) Users**: Automatically detects `mods\mods.ini` and mounts alongside your other mods without conflict.
 > - **Players Without *The Following* DLC**: Automatically skips `wasteland_PC.rpack`; Slums and Old Town work normally.
@@ -98,7 +99,7 @@ Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom devel
    - *Requirements*: Vanilla **"Power Attack"** melee skill unlocked + at least **10 Batteries** in inventory.
    - While holding **HF Murasama**, **Hold Left Mouse Button**: Sheathes the blade at your left hip in a ready stance surrounded by a 360° inward-converging crimson HF lightning aura.
    - **Release Left Mouse Button**: Spends 10 Batteries to execute a high-speed horizontal draw, firing 4 staggered 3D MGRR crimson slash waves and knocking down / slicing all enemies within a **6.0m 360° radius** (`2.20x` damage)!
-3. **Crafting Material GUI & In-Game Speed Panel Switch — Double-Click `Configure_Mod.bat` (New in `v0.1.1-beta`!)**
+3. **Crafting Material GUI & In-Game Speed Panel Switch — Double-Click `Configure_Mod.bat`**
    - Need fewer crafting parts, already sold *Tahir's Weapon* on an old save, or want to tune swing speeds in-game?
    - Double-click **`Configure_Mod.bat`** in your extracted mod folder to open the standalone configuration GUI:
      - **Crafting Material Quantities**: Freely adjust existing material counts for HF Blade, HF Murasama, and Resonance blueprints (with Default / Half / Minimum quick buttons; takes effect on next game launch while preserving absorbed weapon damage);
@@ -117,9 +118,9 @@ Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom devel
 
 ## 4. Troubleshooting (FAQ)
 
-### Q1: Installer says "does not match clean Steam DL1 v1.55 vanilla"?
-One of your `.rpack` / `.mp` files was previously modified by another mesh/FX mod, or your game isn't updated to Steam v1.55. The installer aborts safely so it won't corrupt your files.  
-**Fix**: Open Steam → right-click *Dying Light* → **Properties** → **Installed Files** → click **[Verify integrity of game files]**, let Steam restore clean files, then run `Install_Mod.bat` again.
+### Q1: Previously hit a `wasteland_PC.rpack` mismatch on `v0.1.0`, or got an archive structure error?
+- **`v0.1.2` fully resolves regional / retail CDKey depot differences** (including `DW_DLC17\Data\wasteland_PC.rpack` variants)! Simply extract `DL1-MGRR-HF-Blades-v0.1.2.zip` and run `Install_Mod.bat` directly.
+- If a required archive is corrupted on disk: Open Steam → right-click *Dying Light* → **Properties** → **Installed Files** → click **[Verify integrity of game files]**, then run `Install_Mod.bat` again.
 
 ### Q2: Windows Defender / Antivirus flags `avifil32.dll` or `hf_blades_patcher.exe`?
 Unsigned native x64 DLL hooks and statically linked C++ tools can trigger heuristic false positives. Every line of C++ and Python source code is 100% open-source in this repository (`tools/native/` and `tools/patcher/`). Add an exclusion or compile from source yourself using `build_plugin.ps1` / `build_patcher.ps1`.

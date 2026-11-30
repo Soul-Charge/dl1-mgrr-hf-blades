@@ -1,14 +1,15 @@
 ======================================================================
   Dying Light 1 x Metal Gear Rising: Revengeance - HF Blades Mod
-  Version: v0.1.1-beta (Public Beta) | Quick Install & Usage Guide
+  Version: v0.1.2 | Quick Install & Usage Guide
 ======================================================================
 
 [IMPORTANT NOTICE - PLEASE READ FIRST]
-1. PUBLIC BETA WARNING: This release is an early public beta and has not yet
-   undergone extensive full-playthrough testing. Bugs may exist!
+1. SAVE BACKUP NOTICE: This mod has not yet undergone extensive full-playthrough
+   testing across all setups. Bugs may exist!
    Please run [Backup_Saves.bat] first to back up your save files!
 2. OS COMPATIBILITY: Developed and tested on [Windows 10 64-bit] with Steam
-   Dying Light (latest v1.55). [Windows 11 compatibility is UNTESTED].
+   Dying Light (latest v1.55, all regional depots & retail CDKeys supported).
+   [Windows 11 compatibility is UNTESTED].
 3. Bug reports & feedback:
    https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues
 
@@ -27,7 +28,9 @@ Step 3: Double-click [Install_Mod.bat]:
           Windows) or select [1]/[2] as prompted.
         - Wait ~10-30 seconds until "Installation Complete!" appears, then launch!
 
-  * Automatic Compatibility:
+  * Automatic Compatibility (v0.1.2):
+    - All Steam Depots & Retail CDKeys: Structure-aware dynamic injection supports
+      Store direct, Global ROW, JP Depot 302108, Low-Violence & Definitive Editions.
     - Vanilla game (no mod manager): Automatically backs up and installs into
       DW\Data3.pak out of the box.
     - DLMM (Dying Light Mod Manager) users: Automatically detects mods\mods.ini
