@@ -35,9 +35,13 @@
 
 ### 实机截图预览
 
-| 高频刀挥砍刀光 | 高频村雨与掉落模型 |
+| 高频村雨 · 居合拔刀斩（四层 3D 扩散刀波） | 双刀独立模型（村雨 & 高频刀 1:1 比例） |
 |---|---|
-| ![挥砍预览 A](docs/screenshots/09-inhand-swing-a.png) | ![掉落双刀预览](docs/screenshots/08-dropped-second-blade.png) |
+| ![高频村雨居合拔刀斩](docs/screenshots/04-murasama-iai-slash.jpg) | ![双刀独立模型预览](docs/screenshots/01-dual-blades-models.jpg) |
+| **高频刀 · 电青弯月刀光与电弧** | **高频村雨 · 熔岩赤红弯月刀光** |
+| ![高频刀电青刀光](docs/screenshots/02-hf-blade-slash-fx.jpg) | ![高频村雨赤红刀光](docs/screenshots/03-murasama-slash-fx.jpg) |
+| **X 键刀刃模式（红刃自发光 & 能量 HUD）** | **游戏内初始解锁 4 张专属蓝图** |
+| ![刀刃模式实机视角](docs/screenshots/05-blade-mode-hud.jpg) | ![专属锻造与同调蓝图](docs/screenshots/06-blueprints-panel.jpg) |
 
 ---
 
