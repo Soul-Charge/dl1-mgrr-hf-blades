@@ -11,7 +11,7 @@
    Dying Light (latest v1.55, all regional depots & retail CDKeys supported).
    [Windows 11 compatibility is UNTESTED].
 3. Bug reports & feedback:
-   https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues
+   https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues
 
 ----------------------------------------------------------------------
 1. 3-Step Easy Installation (No Python or extra tools required)

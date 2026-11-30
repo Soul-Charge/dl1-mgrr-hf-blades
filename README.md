@@ -1,14 +1,14 @@
 # DL1 × MGRR 高频刀模组（公开版）
 
-> 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Latest Release (`v0.1.2`)](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**
+> 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Latest Release (`v0.1.2`)](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**
 
 > [!WARNING]
 > **版本风险提示（`v0.1.2`）与系统兼容性声明**
-> - **备份与风险提示**：本模组尚未经过大规模全面实测，**可能存在未知 Bug**。安装与游玩前**请先双击压缩包自带的 `Backup_Saves.bat` 一键自动备份游戏存档**（备份直接保存在脚本执行目录），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) 反馈。
+> - **备份与风险提示**：本模组尚未经过大规模全面实测，**可能存在未知 Bug**。安装与游玩前**请先双击压缩包自带的 `Backup_Saves.bat` 一键自动备份游戏存档**（备份直接保存在脚本执行目录），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues) 反馈。
 > - **开发与测试环境**：**Windows 10（64 位）** + Steam 正版《消逝的光芒 1》最新版（`1.55`，全面兼容各区服直购与小黑盒/杉果等全渠道零售 CDK 分包）；**Windows 11 尚未测试兼容性**。
 
 > **版权与内容声明（Public Edition）**：  
-> 本源码仓库（Git 历史）仅包含**原创工具链、原生 C++ 插件与增量补丁器源码、增量脚本补丁定义、技术调研文档与实机截图**，**不包含**游戏原始脚本/本地化表或第三方游戏原始大包。普通玩家直接前往右侧 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)** 下载打包好的测试版一键安装包即可直接游玩。
+> 本源码仓库（Git 历史）仅包含**原创工具链、原生 C++ 插件与增量补丁器源码、增量脚本补丁定义、技术调研文档与实机截图**，**不包含**游戏原始脚本/本地化表或第三方游戏原始大包。普通玩家直接前往右侧 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)** 下载打包好的测试版一键安装包即可直接游玩。
 
 > **AI 辅助开发声明（Vibe Coding）**：  
 > 本模组（含逆向调研、二进制容器/特效构建工具链、脚本补丁、原生 C++ 插件源码与文档）**完全采用 Vibe Coding 方式生产**，主要以 **Gemini 4 Neon**、**Carbon**、**Opus 5.5** 为主力模型协作完成，并经作者本机 Windows 10 实机测试验收。
@@ -22,7 +22,7 @@
 > 📖 **更详细的图文/分步排查说明与按键玩法请看 👉 [《小白保姆级安装、游玩与卸载教程》(docs/INSTALL.md)](docs/INSTALL.md)**
 
 1. **下载成品安装包（⚠️ 切勿点错按钮）**：
-   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.2.zip`**（内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、一键存档备份、**可视化锻造材料与攻速面板配置工具**与**跨区服/全 CDK 动态一键安装程序**）。
+   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.2.zip`**（内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、一键存档备份、**可视化锻造材料与攻速面板配置工具**与**跨区服/全 CDK 动态一键安装程序**）。
    - ❌ **不要**点击页面右上角绿色的 `<> Code -> Download ZIP`，也不要点 `Source code (zip)`（那是给开发者看的纯源代码，不含模组成品）。
 2. **完整解压并一键备份存档**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹；建议先双击运行文件夹中的 **`Backup_Saves.bat`**，脚本会自动扫描你的 Steam / 本地存档并直接备份在当前文件夹下的 `DL1_SaveBackup_<时间戳>\` 目录中。
 3. **双击一键安装**：双击运行解压文件夹中的 **`Install_Mod.bat`**：
@@ -90,7 +90,7 @@
 
 ## 3. 从源码与本地正版游戏复现构建（仅限开发者）
 
-> 普通玩家无需阅读本节，直接前往 [Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases) 下载 ZIP 双击 `Install_Mod.bat` 即可。  
+> 普通玩家无需阅读本节，直接前往 [Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases) 下载 ZIP 双击 `Install_Mod.bat` 即可。  
 > 构建与安装前请先关闭游戏；二次构建任何 `.rpack` / `.mp` 时，**永远以游戏原版备份文件作为输入源**，切勿在已修改包上叠加注入。
 
 ### 3.1 一键应用增量补丁并打包脚本 `.pak`

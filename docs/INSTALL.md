@@ -6,7 +6,7 @@
 > 1. **备份与风险提示**：当前发布版本（`v0.1.2`）尚未进行大规模实测，**模组可能存在未知 Bug**。安装前**强烈建议先备份您的游戏存档**（备份方法见下方「准备工作」）。
 > 2. **操作系统兼容性**：本模组的**开发与实测环境均为 Windows 10（64 位）**，**Windows 11 尚未测试兼容性**。
 > 3. **适用游戏版本**：Steam 正版《消逝的光芒 1》(Dying Light) 最新版（`1.55`，已全面兼容 Steam 商店各区服直购及小黑盒/杉果等全渠道第三方零售 CDK 版本）。
-> 4. 游玩中如遇闪退、贴图异常或数值异常，欢迎前往 [GitHub Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) 提交反馈（附上游戏目录 `mods\MGRR_HF_Blades\mgrr_blades.log` 日志更好定位）。
+> 4. 游玩中如遇闪退、贴图异常或数值异常，欢迎前往 [GitHub Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues) 提交反馈（附上游戏目录 `mods\MGRR_HF_Blades\mgrr_blades.log` 日志更好定位）。
 
 ---
 
@@ -24,7 +24,7 @@
 
 ### ❌ 新手最常见踩坑提醒：不要点错下载按钮！
 - **错误做法**：点击仓库主页右上角绿色的 **`<> Code` → `Download ZIP`**，或者下载 Release 里的 `Source code (zip)` —— 那是给程序员看的纯源代码，里面**没有**成品模组和一键安装器！
-- **正确做法**：进入右侧 **[Releases 发布页面](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**，展开最新版本下方的 **`Assets`**，点击下载 **`DL1-MGRR-HF-Blades-v0.1.2.zip`**。
+- **正确做法**：进入右侧 **[Releases 发布页面](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，展开最新版本下方的 **`Assets`**，点击下载 **`DL1-MGRR-HF-Blades-v0.1.2.zip`**。
 
 ---
 

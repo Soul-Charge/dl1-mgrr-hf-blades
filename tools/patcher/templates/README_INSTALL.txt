@@ -9,7 +9,7 @@
 2. 开发与实测环境为【Windows 10 64位 (Steam 最新版 1.55，全区服/全渠道 CDK 兼容)】，
    【Windows 11 尚未测试兼容性】。
 3. 遇到任何闪退、模型异常或数值问题，欢迎在 GitHub 仓库 Issues 反馈：
-   https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues
+   https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues
 
 ----------------------------------------------------------------------
 一、傻瓜式备份存档 + 安装模组（无需安装 Python 或任何额外软件）

@@ -7,7 +7,7 @@
 > 1. **Save Backup Advice**: This mod has not yet undergone extensive full-playthrough testing across all hardware setups. **Unknown bugs may exist.** Always back up your save files before installing (use the included one-click `Backup_Saves.bat`!).
 > 2. **OS Compatibility**: Developed and tested on **Windows 10 (64-bit)**; **Windows 11 compatibility has NOT been tested**.
 > 3. **Target Game Version**: Steam *Dying Light 1* latest version (`1.55`, compatible with all regional Steam depots and retail CDKey editions).
-> 4. If you encounter crashes, visual glitches, or balance issues, please open an issue on [GitHub Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) (attaching `mods\MGRR_HF_Blades\mgrr_blades.log` helps a lot).
+> 4. If you encounter crashes, visual glitches, or balance issues, please open an issue on [GitHub Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues) (attaching `mods\MGRR_HF_Blades\mgrr_blades.log` helps a lot).
 
 ---
 
@@ -25,7 +25,7 @@ No need to hunt down your Steam numeric ID manually! The release archive include
 
 ### ❌ Common Mistake: Do NOT Click the Wrong Download Button!
 - **WRONG**: Clicking the green **`<> Code` → `Download ZIP`** button on the repo homepage, or downloading `Source code (zip)` — those only contain raw C++/Python source code for developers, **NOT** the playable mod or installer!
-- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.2.zip`**.
+- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.2.zip`**.
 
 ---
 
