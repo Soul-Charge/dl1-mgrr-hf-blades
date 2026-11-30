@@ -73,7 +73,9 @@ Once you see green **`Installation Complete! You can now launch Dying Light and 
 ## 2. How to Craft the Blades & Use Special Moves
 
 ### 2.1 Crafting & Resonance Blueprints (Unlocked Automatically)
-Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom developer/orange/platinum blueprints are unlocked from the start:
+Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom developer blueprints are unlocked from the start:
+
+![In-Game Blueprints Panel](screenshots/06-blueprints-panel.jpg)
 
 | Blueprint | Recipe & Effect |
 |---|---|
