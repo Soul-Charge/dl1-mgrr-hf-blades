@@ -1,6 +1,6 @@
 ======================================================================
   Dying Light 1 x Metal Gear Rising: Revengeance - HF Blades Mod
-  Version: v0.1.0-beta.1 (Public Beta) | Quick Install & Usage Guide
+  Version: v0.1.1-beta (Public Beta) | Quick Install & Usage Guide
 ======================================================================
 
 [IMPORTANT NOTICE - PLEASE READ FIRST]
@@ -58,12 +58,14 @@ Step 3: Double-click [Install_Mod.bat]:
      crimson HF arc aura), then [RELEASE LMB] to spend 10 Batteries and unleash
      a high-speed horizontal slash with 4 staggered 3D crimson slash waves,
      knocking down and slicing enemies within a 6.0m radius (2.20x damage)!
-   - [GUI Speed & Crafting Recipe Configurator]:
-     Double-click [Configure_Mod.bat] anytime to open a visual window where you
-     can easily adjust normal/Blade Mode swing speeds, set 0-battery free skills,
-     or switch blueprint recipes (e.g. "Any Melee Donor" or "1 Metal Part Free")!
-   - [Optional F8 Tuning Menu]: Enable via Configure_Mod.bat (or set
-     EnableTuningMenu=1 in mods\MGRR_HF_Blades\mgrr_blades.ini) to tweak in-game.
+   - [Crafting Material GUI & In-Game F8 Speed Panel Switch]:
+     Double-click [Configure_Mod.bat] to open the visual configuration GUI:
+     1) Adjust existing crafting material counts for HF Blade, HF Murasama & Resonance,
+        and switch HF Murasama's base sword between [Tahir's Weapon], [Medieval Long Sword],
+        or [Katana] (exit game before saving);
+     2) Master switch for the in-game [F8] Speed Panel (OFF by default for stability):
+        only when enabled here can you press [F8] in-game, turn [SPEED OVERRIDE] ON,
+        and modify HF Blade, Murasama & [X] Blade Mode swing speeds!
 
 ----------------------------------------------------------------------
 3. One-Click Clean Uninstallation

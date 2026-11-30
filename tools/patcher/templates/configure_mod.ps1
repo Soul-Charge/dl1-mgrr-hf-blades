@@ -2,14 +2,18 @@
     [string]$GameRoot = "",
     [ValidateSet("", "cn", "en")]
     [string]$UiLang = "",
-    [ValidateSet("", "Standard", "Easy", "Free")]
-    [string]$RecipePreset = "",
+    [ValidateSet("", "Tahir", "LongSword", "Katana")]
+    [string]$MuraBase = "",
+    [ValidateSet("", "Default", "Half", "Min")]
+    [string]$QuantityPreset = "",
+    [int]$EnableF8 = -1,
+    [int]$EnableSpeedOvr = -1,
     [double]$HfSpeed = -1,
     [double]$MuraSpeed = -1,
     [double]$BmSpeed = -1,
     [int]$BmCost = -1,
     [int]$IaiCost = -1,
-    [int]$EnableF8 = -1,
+    [switch]$SmokeTestGui,
     [switch]$ApplyAndExit
 )
 
@@ -17,8 +21,9 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 if ([string]::IsNullOrWhiteSpace($UiLang)) {
-    $cult = [System.Globalization.CultureInfo]::CurrentUICulture.Name
-    if ($cult -match '^zh') { $UiLang = "cn" } else { $UiLang = "en" }
+    $uiCult   = [System.Globalization.CultureInfo]::CurrentUICulture.Name
+    $instCult = [System.Globalization.CultureInfo]::InstalledUICulture.Name
+    if ($uiCult -match '^zh' -or $instCult -match '^zh') { $UiLang = "cn" } else { $UiLang = "en" }
 }
 $isEn = ($UiLang -eq "en")
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
@@ -93,6 +98,7 @@ function Find-DyingLightRoot {
 # ==================== Read / Write mgrr_blades.ini Safely ====================
 function Read-ModIniConfig([string]$iniPath) {
     $cfg = @{
+        EnableSpeedOverride          = 0
         HFBladeSpeedMul              = 1.00
         MurasamaSpeedMul             = 1.00
         AccelerateDraw               = 1
@@ -149,6 +155,7 @@ function Read-ModIniConfig([string]$iniPath) {
             $okD = [double]::TryParse($v, [System.Globalization.NumberStyles]::Float, $inv, [ref]$dv)
             $okI = [int]::TryParse($v, [System.Globalization.NumberStyles]::Integer, $inv, [ref]$iv)
             switch ("$sec.$k") {
+                "Speed.EnableSpeedOverride"          { if ($okI) { $cfg.EnableSpeedOverride = if ($iv -ne 0) { 1 } else { 0 } } }
                 "Speed.HFBladeSpeedMul"              { if ($okD) { $cfg.HFBladeSpeedMul = Clamp-Double $dv 0.50 2.20 } }
                 "Speed.MurasamaSpeedMul"             { if ($okD) { $cfg.MurasamaSpeedMul = Clamp-Double $dv 0.50 2.20 } }
                 "Speed.AccelerateDraw"               { if ($okI) { $cfg.AccelerateDraw = $iv } }
@@ -175,7 +182,7 @@ function Read-ModIniConfig([string]$iniPath) {
                 "BladeMode.CompensateBladeSpeedInSlowMo" { if ($okI) { $cfg.BM_CompensateSpeed = $iv } }
                 "BladeMode.SfxVolume"                { if ($okD) { $cfg.BM_SfxVolume = Clamp-Double $dv 0.00 1.00 } }
                 "Overlay.EnableOverlay"              { if ($okI) { $cfg.EnableOverlay = $iv } }
-                "Overlay.EnableTuningMenu"           { if ($okI) { $cfg.EnableTuningMenu = $iv } }
+                "Overlay.EnableTuningMenu"           { if ($okI) { $cfg.EnableTuningMenu = if ($iv -ne 0) { 1 } else { 0 } } }
                 "Overlay.MenuHotkeyVK"               { if ($okI) { $cfg.MenuHotkeyVK = $iv } }
                 "Overlay.ShowHudWhenHoldingBlade"    { if ($okI) { $cfg.ShowHudWhenHoldingBlade = $iv } }
                 "MurasamaIai.Enabled"                { if ($okI) { $cfg.Iai_Enabled = $iv } }
@@ -201,6 +208,8 @@ function Write-ModIniConfig([string]$iniPath, [hashtable]$cfg) {
     if (-not (Test-Path -LiteralPath $dir)) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
     }
+    $enSpdOvr  = if ($cfg.EnableSpeedOverride -ne 0) { 1 } else { 0 }
+    $enTunMenu = if ($cfg.EnableTuningMenu -ne 0) { 1 } else { 0 }
     $lines = @(
         "; ============================================================",
         "; MGRR High-Frequency Blades - Native Plugin Configuration",
@@ -209,6 +218,8 @@ function Write-ModIniConfig([string]$iniPath, [hashtable]$cfg) {
         "; ============================================================",
         "",
         "[Speed]",
+        "; Custom speed logic is active ONLY when BOTH EnableTuningMenu=1 AND EnableSpeedOverride=1",
+        ("EnableSpeedOverride=" + $enSpdOvr),
         ("HFBladeSpeedMul=" + (FmtF (Clamp-Double $cfg.HFBladeSpeedMul 0.50 2.20))),
         ("MurasamaSpeedMul=" + (FmtF (Clamp-Double $cfg.MurasamaSpeedMul 0.50 2.20))),
         ("AccelerateDraw=" + $cfg.AccelerateDraw),
@@ -249,8 +260,8 @@ function Write-ModIniConfig([string]$iniPath, [hashtable]$cfg) {
         "",
         "[Overlay]",
         ("EnableOverlay=" + $cfg.EnableOverlay),
-        "; 0 = F8 in-game tuning menu disabled (default), 1 = allow F8 tuning menu",
-        ("EnableTuningMenu=" + $cfg.EnableTuningMenu),
+        "; 0 = F8 in-game speed/tuning menu disabled (default), 1 = allow F8 menu",
+        ("EnableTuningMenu=" + $enTunMenu),
         "; 119 = F8, 120 = F9",
         ("MenuHotkeyVK=" + $cfg.MenuHotkeyVK),
         ("ShowHudWhenHoldingBlade=" + $cfg.ShowHudWhenHoldingBlade),
@@ -269,7 +280,7 @@ function Write-ModIniConfig([string]$iniPath, [hashtable]$cfg) {
 }
 
 # ==================== Safe Blueprint .pak Rebuilder ====================
-$script:AnyMeleeBaseLines = @(
+$script:ResonanceAnyMeleeBaseLines = @(
     '        BaseItem("Melee_ShortSword", "", "");',
     '        BaseItem("Melee_LongSword", "", "");',
     '        BaseItem("Melee_Khopesh", "", "");',
@@ -298,28 +309,28 @@ $script:AnyMeleeBaseLines = @(
     '        BaseItem("Melee_", "", "");'
 )
 
-function Get-RecipePresetValues([string]$presetName) {
-    switch ($presetName) {
-        "Easy" {
+function Get-DefaultRecipe([string]$qtyMode = "Default", [string]$keepBase = "Tahir") {
+    switch ($qtyMode) {
+        "Half" {
             return @{
-                HF_Bat=10; HF_Elec=5;  HF_Cable=10; HF_Scrap=15; HF_Blade=5
-                Mura_Base="AnyMelee"
-                Mura_Bat=15; Mura_Elec=10; Mura_Cable=15; Mura_Scrap=15; Mura_Blade=10
+                HF_Bat=15; HF_Elec=5;  HF_Cable=15; HF_Scrap=15; HF_Blade=5
+                Mura_Base=$keepBase
+                Mura_Bat=25; Mura_Elec=12; Mura_Cable=15; Mura_Scrap=15; Mura_Blade=10
                 Res_Bat=2
             }
         }
-        "Free" {
+        "Min" {
             return @{
                 HF_Bat=0; HF_Elec=0; HF_Cable=0; HF_Scrap=1; HF_Blade=0
-                Mura_Base="None"
-                Mura_Bat=0; Mura_Elec=0; Mura_Cable=0; Mura_Scrap=1; Mura_Blade=0
+                Mura_Base=$keepBase
+                Mura_Bat=0; Mura_Elec=0; Mura_Cable=0; Mura_Scrap=0; Mura_Blade=0
                 Res_Bat=0
             }
         }
         default {
             return @{
                 HF_Bat=30; HF_Elec=10; HF_Cable=30; HF_Scrap=30; HF_Blade=10
-                Mura_Base="Tahir"
+                Mura_Base=$keepBase
                 Mura_Bat=50; Mura_Elec=25; Mura_Cable=30; Mura_Scrap=30; Mura_Blade=20
                 Res_Bat=5
             }
@@ -330,39 +341,32 @@ function Get-RecipePresetValues([string]$presetName) {
 function Build-BlueprintScrBlock([hashtable]$rcp, [ref]$autoFallbackTriggered) {
     $autoFallbackTriggered.Value = $false
 
-    # 1. Craftplan_MGR_HF_Blade (no BaseItem -> ensure at least 1 RequiredItem for CE6 UI safety)
+    # 1. Craftplan_MGR_HF_Blade (material-only blueprint -> keep >=1 item for CE6 crafting UI safety)
     $hfReqs = New-Object System.Collections.Generic.List[string]
-    if ($rcp.HF_Bat   -gt 0) { $hfReqs.Add(('        RequiredItem("Craft_Batteries", {0});'  -f (Clamp-Int $rcp.HF_Bat 1 999))) }
+    if ($rcp.HF_Bat   -gt 0) { $hfReqs.Add(('        RequiredItem("Craft_Batteries", {0});'   -f (Clamp-Int $rcp.HF_Bat 1 999))) }
     if ($rcp.HF_Elec  -gt 0) { $hfReqs.Add(('        RequiredItem("Craft_Electronics", {0});' -f (Clamp-Int $rcp.HF_Elec 1 999))) }
     if ($rcp.HF_Cable -gt 0) { $hfReqs.Add(('        RequiredItem("Craft_PowerCable", {0});'  -f (Clamp-Int $rcp.HF_Cable 1 999))) }
     if ($rcp.HF_Scrap -gt 0) { $hfReqs.Add(('        RequiredItem("Craft_MetalScrap", {0});'  -f (Clamp-Int $rcp.HF_Scrap 1 999))) }
     if ($rcp.HF_Blade -gt 0) { $hfReqs.Add(('        RequiredItem("Craft_RazorBlade", {0});'  -f (Clamp-Int $rcp.HF_Blade 1 999))) }
     if ($hfReqs.Count -eq 0) {
         $hfReqs.Add('        RequiredItem("Craft_MetalScrap", 1);')
+        $rcp.HF_Scrap = 1
         $autoFallbackTriggered.Value = $true
     }
 
-    # 2. Craftplan_MGR_HF_Murasama
-    $muraBaseLines = New-Object System.Collections.Generic.List[string]
-    $hasMuraBase = $false
-    if ($rcp.Mura_Base -eq "Tahir") {
-        $muraBaseLines.Add('        BaseItem("Melee_TahirsWeapon", "", "");')
-        $hasMuraBase = $true
-    } elseif ($rcp.Mura_Base -eq "AnyMelee") {
-        foreach ($bl in $script:AnyMeleeBaseLines) { $muraBaseLines.Add($bl) }
-        $hasMuraBase = $true
+    # 2. Craftplan_MGR_HF_Murasama (Base weapon: Tahir's Weapon / Medieval Long Sword / Katana)
+    $muraBaseLine = switch ($rcp.Mura_Base) {
+        "LongSword" { '        BaseItem("Melee_LongSwordB", "", "");' }
+        "Katana"    { '        BaseItem("Melee_ShortSwordC", "", "");' }
+        default     { '        BaseItem("Melee_TahirsWeapon", "", "");' }
     }
 
     $muraReqs = New-Object System.Collections.Generic.List[string]
-    if ($rcp.Mura_Bat   -gt 0) { $muraReqs.Add(('        RequiredItem("Craft_Batteries", {0});'  -f (Clamp-Int $rcp.Mura_Bat 1 999))) }
+    if ($rcp.Mura_Bat   -gt 0) { $muraReqs.Add(('        RequiredItem("Craft_Batteries", {0});'   -f (Clamp-Int $rcp.Mura_Bat 1 999))) }
     if ($rcp.Mura_Elec  -gt 0) { $muraReqs.Add(('        RequiredItem("Craft_Electronics", {0});' -f (Clamp-Int $rcp.Mura_Elec 1 999))) }
     if ($rcp.Mura_Cable -gt 0) { $muraReqs.Add(('        RequiredItem("Craft_PowerCable", {0});'  -f (Clamp-Int $rcp.Mura_Cable 1 999))) }
     if ($rcp.Mura_Scrap -gt 0) { $muraReqs.Add(('        RequiredItem("Craft_MetalScrap", {0});'  -f (Clamp-Int $rcp.Mura_Scrap 1 999))) }
     if ($rcp.Mura_Blade -gt 0) { $muraReqs.Add(('        RequiredItem("Craft_RazorBlade", {0});'  -f (Clamp-Int $rcp.Mura_Blade 1 999))) }
-    if ((-not $hasMuraBase) -and ($muraReqs.Count -eq 0)) {
-        $muraReqs.Add('        RequiredItem("Craft_MetalScrap", 1);')
-        $autoFallbackTriggered.Value = $true
-    }
 
     $resBat = Clamp-Int $rcp.Res_Bat 0 999
 
@@ -393,9 +397,9 @@ function Build-BlueprintScrBlock([hashtable]$rcp, [ref]$autoFallbackTriggered) {
     $out.Add('        Price(6400);')
     $out.Add('        Mesh("blueprint.msh");')
     $out.Add('        Skin("default");')
-    foreach ($l in $muraBaseLines) { $out.Add($l) }
+    $out.Add($muraBaseLine)
     foreach ($l in $muraReqs) { $out.Add($l) }
-    if ($hasMuraBase) { $out.Add('        InheritBaseStats();') }
+    $out.Add('        InheritBaseStats();')
     $out.Add('        CraftedItem("MGR_HF_Murasama", 1, 1);')
     $out.Add('        CraftplanType("Developer");')
     $out.Add('        Color(Color_Platinum);')
@@ -413,7 +417,7 @@ function Build-BlueprintScrBlock([hashtable]$rcp, [ref]$autoFallbackTriggered) {
     $out.Add('        Price(3200);')
     $out.Add('        Mesh("blueprint.msh");')
     $out.Add('        Skin("default");')
-    foreach ($l in $script:AnyMeleeBaseLines) { $out.Add($l) }
+    foreach ($l in $script:ResonanceAnyMeleeBaseLines) { $out.Add($l) }
     if ($resBat -gt 0) { $out.Add(('        RequiredItem("Craft_Batteries", {0});' -f $resBat)) }
     $out.Add('        CraftedItem("MGR_HF_Blade", 1, 1);')
     $out.Add('        CraftplanType("Developer");')
@@ -432,7 +436,7 @@ function Build-BlueprintScrBlock([hashtable]$rcp, [ref]$autoFallbackTriggered) {
     $out.Add('        Price(3200);')
     $out.Add('        Mesh("blueprint.msh");')
     $out.Add('        Skin("default");')
-    foreach ($l in $script:AnyMeleeBaseLines) { $out.Add($l) }
+    foreach ($l in $script:ResonanceAnyMeleeBaseLines) { $out.Add($l) }
     if ($resBat -gt 0) { $out.Add(('        RequiredItem("Craft_Batteries", {0});' -f $resBat)) }
     $out.Add('        CraftedItem("MGR_HF_Murasama", 1, 1);')
     $out.Add('        CraftplanType("Developer");')
@@ -485,7 +489,6 @@ function Update-PakWithRecipe([string]$srcPak, [string]$dstPak, [string]$newBlue
     $updatedScr = $scrText.Substring(0, $sIdx) + $newBlueprintBlock + "`r`n`r`n" + $scrText.Substring($eIdx)
     $entryMap[$scrKey] = $enc.GetBytes($updatedScr)
 
-    # Repack using temp directory + CreateFromDirectory or explicit file entries without data descriptors
     $tmpStage = Join-Path ([System.IO.Path]::GetTempPath()) ("hf_cfg_pak_" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Force -Path $tmpStage | Out-Null
     $tmpZip = $dstPak + ".tmp-cfg"
@@ -515,14 +518,14 @@ function Update-PakWithRecipe([string]$srcPak, [string]$dstPak, [string]$newBlue
         }
         [System.IO.File]::Copy($tmpZip, $dstPak, $true)
     } finally {
-        # Clean pure transient temp staging generated in this call
+        # Clean pure transient staging generated during this repack call
         if (Test-Path -LiteralPath $tmpZip) { [System.IO.File]::Delete($tmpZip) }
         if (Test-Path -LiteralPath $tmpStage) { [System.IO.Directory]::Delete($tmpStage, $true) }
     }
 }
 
 function Parse-CurrentRecipeFromPak([string]$pakPath) {
-    $def = Get-RecipePresetValues "Standard"
+    $def = Get-DefaultRecipe "Default" "Tahir"
     if (-not (Test-Path -LiteralPath $pakPath)) { return $def }
     try {
         $zr = [System.IO.Compression.ZipFile]::OpenRead($pakPath)
@@ -565,12 +568,12 @@ function Parse-CurrentRecipeFromPak([string]$pakPath) {
             $def.Mura_Cable = Get-Req $b2 "Craft_PowerCable"
             $def.Mura_Scrap = Get-Req $b2 "Craft_MetalScrap"
             $def.Mura_Blade = Get-Req $b2 "Craft_RazorBlade"
-            if ($b2 -match 'BaseItem\("Melee_ShortSword"') {
-                $def.Mura_Base = "AnyMelee"
-            } elseif ($b2 -match 'BaseItem\("Melee_TahirsWeapon"') {
-                $def.Mura_Base = "Tahir"
+            if ($b2 -match 'BaseItem\("Melee_LongSwordB"') {
+                $def.Mura_Base = "LongSword"
+            } elseif ($b2 -match 'BaseItem\("Melee_ShortSwordC"') {
+                $def.Mura_Base = "Katana"
             } else {
-                $def.Mura_Base = "None"
+                $def.Mura_Base = "Tahir"
             }
         }
         $b3 = Extract-Block $txt 'Item("Craftplan_MGR_HF_Blade_Resonance",'
@@ -605,6 +608,14 @@ function Apply-AllSettings([string]$rootDir, [hashtable]$iniCfg, [hashtable]$rcp
                 Update-PakWithRecipe $srcPak $dstPak $bpBlock
                 $pakUpdated = $true
             }
+            # Also sync updated text pak if bundled in installer/files
+            foreach ($tp in @("MGRR_HF_Blades_text_cn.pak", "MGRR_HF_Blades_text_en.pak")) {
+                $srcTp = Join-Path $filesDir $tp
+                $dstTp = Join-Path $modSub $tp
+                if ((Test-Path -LiteralPath $srcTp) -and (Test-Path -LiteralPath $dstTp)) {
+                    [System.IO.File]::Copy($srcTp, $dstTp, $true)
+                }
+            }
         } else {
             $dstData3 = Join-Path $rootDir "DW\Data3.pak"
             $lang = "cn"
@@ -630,7 +641,6 @@ function Apply-AllSettings([string]$rootDir, [hashtable]$iniCfg, [hashtable]$rcp
         }
     }
 
-    # Save recipe snapshot for reference
     $rcpSnap = Join-Path $modSub "recipe_config.json"
     $snapJson = "{`n  `"Mura_Base`": `"$($rcpCfg.Mura_Base)`",`n  `"HF`": [$($rcpCfg.HF_Bat), $($rcpCfg.HF_Elec), $($rcpCfg.HF_Cable), $($rcpCfg.HF_Scrap), $($rcpCfg.HF_Blade)],`n  `"Mura`": [$($rcpCfg.Mura_Bat), $($rcpCfg.Mura_Elec), $($rcpCfg.Mura_Cable), $($rcpCfg.Mura_Scrap), $($rcpCfg.Mura_Blade)],`n  `"Res_Bat`": $($rcpCfg.Res_Bat)`n}`n"
     [System.IO.File]::WriteAllText($rcpSnap, $snapJson, (New-Object System.Text.UTF8Encoding($false)))
@@ -653,26 +663,32 @@ if ($ApplyAndExit) {
     }
     $iniPath = Join-Path $initRoot "mods\MGRR_HF_Blades\mgrr_blades.ini"
     $curIni = Read-ModIniConfig $iniPath
+    if ($EnableF8 -ge 0) {
+        $curIni.EnableTuningMenu = if ($EnableF8 -ne 0) { 1 } else { 0 }
+        if ($curIni.EnableTuningMenu -eq 0) { $curIni.EnableSpeedOverride = 0 }
+    }
+    if ($EnableSpeedOvr -ge 0) {
+        $curIni.EnableSpeedOverride = if (($EnableSpeedOvr -ne 0) -and ($curIni.EnableTuningMenu -ne 0)) { 1 } else { 0 }
+    }
     if ($HfSpeed   -ge 0) { $curIni.HFBladeSpeedMul  = Clamp-Double $HfSpeed 0.50 2.20 }
     if ($MuraSpeed -ge 0) { $curIni.MurasamaSpeedMul = Clamp-Double $MuraSpeed 0.50 2.20 }
     if ($BmSpeed   -ge 0) { $curIni.BM_SpeedMul      = Clamp-Double $BmSpeed 1.00 2.50 }
     if ($BmCost    -ge 0) { $curIni.BM_BatteryCost   = Clamp-Int $BmCost 0 99 }
     if ($IaiCost   -ge 0) { $curIni.Iai_BatteryCost  = Clamp-Int $IaiCost 0 99 }
-    if ($EnableF8  -ge 0) { $curIni.EnableTuningMenu = if ($EnableF8 -ne 0) { 1 } else { 0 } }
 
     $installedPak = Join-Path $initRoot "mods\MGRR_HF_Blades\MGRR_HF_Blades.pak"
     if (-not (Test-Path -LiteralPath $installedPak)) { $installedPak = Join-Path $initRoot "DW\Data3.pak" }
-    $curRcp = if (-not [string]::IsNullOrWhiteSpace($RecipePreset)) {
-        Get-RecipePresetValues $RecipePreset
-    } else {
-        Parse-CurrentRecipeFromPak $installedPak
+    $curRcp = Parse-CurrentRecipeFromPak $installedPak
+    if (-not [string]::IsNullOrWhiteSpace($MuraBase)) { $curRcp.Mura_Base = $MuraBase }
+    if (-not [string]::IsNullOrWhiteSpace($QuantityPreset)) {
+        $curRcp = Get-DefaultRecipe $QuantityPreset $curRcp.Mura_Base
     }
 
     $res = Apply-AllSettings $initRoot $curIni $curRcp
     Write-Host (Msg "[OK] 配置已应用到: $initRoot" "[OK] Settings applied to: $initRoot") -ForegroundColor Green
-    Write-Host ("     HFSpeed={0}x MuraSpeed={1}x BMSpeed={2}x BMCost={3} IaiCost={4} MuraBase={5}" -f `
-        (FmtF $curIni.HFBladeSpeedMul), (FmtF $curIni.MurasamaSpeedMul), (FmtF $curIni.BM_SpeedMul), `
-        $curIni.BM_BatteryCost, $curIni.Iai_BatteryCost, $curRcp.Mura_Base)
+    Write-Host ("     EnableF8={0} SpeedOvr={1} HFSpeed={2}x MuraSpeed={3}x MuraBase={4} PakUpdated={5}" -f `
+        $curIni.EnableTuningMenu, $curIni.EnableSpeedOverride, (FmtF $curIni.HFBladeSpeedMul), `
+        (FmtF $curIni.MurasamaSpeedMul), $curRcp.Mura_Base, $res.PakUpdated)
     exit 0
 }
 
@@ -682,8 +698,8 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = Msg "DL1 x MGRR 高频刀模组 - 攻速与材料可视化配置器 (v0.1.1)" "DL1 x MGRR HF Blades - Speed & Crafting Configurator (v0.1.1)"
-$form.Size = New-Object System.Drawing.Size(700, 650)
+$form.Text = Msg "DL1 x MGRR 高频刀模组 - 锻造材料与攻速面板配置工具 (v0.1.1-beta)" "DL1 x MGRR HF Blades - Crafting Material & Speed Panel Configurator (v0.1.1-beta)"
+$form.Size = New-Object System.Drawing.Size(700, 565)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
@@ -728,102 +744,55 @@ $txtDir.Text = $initRoot
 $btnBrowse = New-Btn (Msg "浏览..." "Browse...") 580 11 90 27
 $form.Controls.AddRange(@($lblDir, $txtDir, $btnBrowse))
 
-# --- Group 1: Attack Speed ---
-$grpSpd = New-Object System.Windows.Forms.GroupBox
-$grpSpd.Text = Msg "1. 武器攻速调整 (安全区间 0.50x ~ 2.20x，总上限 <=3.00x | 游戏运行中保存也可 1.5 秒热生效)" "1. Attack Speed (Safe Clamped 0.50x - 2.20x, Total <=3.00x | Live Hot-Reloads In-Game!)"
-$grpSpd.Location = New-Object System.Drawing.Point(16, 48)
-$grpSpd.Size = New-Object System.Drawing.Size(654, 118)
-
-$btnSpd1 = New-Btn (Msg "原版标准 (1.00x)" "Vanilla (1.00x)") 16 24 142 27
-$btnSpd2 = New-Btn (Msg "轻快手感 (1.25x)" "Agile (1.25x)")   168 24 142 27
-$btnSpd3 = New-Btn (Msg "疾风连斩 (1.50x)" "Swift (1.50x)")   320 24 142 27
-$btnSpd4 = New-Btn (Msg "超频极速 (1.85x)" "Hyper (1.85x)")   472 24 162 27
-
-$lblHfSpd   = New-Lbl (Msg "高频刀平时攻速:" "HF Blade Speed:")     16 68 118
-$numHfSpd   = New-NumBox 136 65 72 0.50 2.20 0.05 2 1.00
-$lblMuraSpd = New-Lbl (Msg "高频村雨平时攻速:" "Murasama Speed:")   226 68 126
-$numMuraSpd = New-NumBox 354 65 72 0.50 2.20 0.05 2 1.00
-$lblBmSpd   = New-Lbl (Msg "刀刃模式倍率:" "Blade Mode Mul:")       444 68 112
-$numBmSpd   = New-NumBox 558 65 76 1.00 2.50 0.05 2 1.40
-
-$lblSpdNote = New-Lbl (Msg "注: 村雨「居合拔刀斩」蓄力定帧与刀波时序已独立隔离保护，修改平时攻速不会破坏拔刀斩演出与判定。" "Note: Murasama Iai Quick-Draw timing is isolated & protected from extreme normal swing speeds.") 16 95 625 18
-$lblSpdNote.ForeColor = [System.Drawing.Color]::DimGray
-$grpSpd.Controls.AddRange(@($btnSpd1, $btnSpd2, $btnSpd3, $btnSpd4, $lblHfSpd, $numHfSpd, $lblMuraSpd, $numMuraSpd, $lblBmSpd, $numBmSpd, $lblSpdNote))
-$form.Controls.Add($grpSpd)
-
-# --- Group 2: Skill Battery Cost & F8 Menu ---
-$grpBat = New-Object System.Windows.Forms.GroupBox
-$grpBat.Text = Msg "2. 技能电池消耗与调参面板 (设为 0 = 免电池无限释放 | 游戏内实时热生效)" "2. Skill Battery Cost & F8 Panel (Set 0 = Free Unlimited | Live Hot-Reloads In-Game)"
-$grpBat.Location = New-Object System.Drawing.Point(16, 174)
-$grpBat.Size = New-Object System.Drawing.Size(654, 96)
-
-$btnBatDef  = New-Btn (Msg "默认耗电 (10 / 10)" "Default Cost (10 / 10)") 16 24 175 27
-$btnBatHalf = New-Btn (Msg "减半耗电 (5 / 5)"   "Half Cost (5 / 5)")      202 24 165 27
-$btnBatFree = New-Btn (Msg "免电池无限用 (0 / 0)" "Zero Cost Free (0 / 0)") 378 24 195 27
-
-$lblBmCost  = New-Lbl (Msg "X键刀刃模式耗电:" "Blade Mode [X] Cost:") 16 64 125
-$numBmCost  = New-NumBox 142 61 65 0 99 1 0 10
-$lblIaiCost = New-Lbl (Msg "村雨拔刀斩耗电:" "Murasama Iai Cost:")    222 64 118
-$numIaiCost = New-NumBox 342 61 65 0 99 1 0 10
-
-$chkF8 = New-Object System.Windows.Forms.CheckBox
-$chkF8.Text = Msg "开启游戏内 F8 调参面板" "Enable F8 In-Game Menu"
-$chkF8.Location = New-Object System.Drawing.Point(428, 62)
-$chkF8.Size = New-Object System.Drawing.Size(215, 24)
-
-$grpBat.Controls.AddRange(@($btnBatDef, $btnBatHalf, $btnBatFree, $lblBmCost, $numBmCost, $lblIaiCost, $numIaiCost, $chkF8))
-$form.Controls.Add($grpBat)
-
-# --- Group 3: Blueprint Crafting Recipes ---
+# --- Group 1: Weapon Crafting Materials & Base Sword ---
 $grpRcp = New-Object System.Windows.Forms.GroupBox
-$grpRcp.Text = Msg "3. 蓝图锻造配方与材料数量 (修改后需重启游戏生效；数量填 0 表示不需要该材料)" "3. Blueprint Crafting Materials (Restart game after changing; 0 = material not needed)"
-$grpRcp.Location = New-Object System.Drawing.Point(16, 278)
-$grpRcp.Size = New-Object System.Drawing.Size(654, 248)
+$grpRcp.Text = Msg "1. 武器制作所需材料调整 (不在游戏内调整；退出游戏点击保存后下次进游戏生效)" "1. Weapon Crafting Materials Adjustment (Exit game before saving; active on next launch)"
+$grpRcp.Location = New-Object System.Drawing.Point(16, 48)
+$grpRcp.Size = New-Object System.Drawing.Size(654, 268)
 
-$btnRcpStd  = New-Btn (Msg "预设1: 标准原版配方 (默认)" "Preset 1: Standard (Default)")           16 24 198 28
-$btnRcpEasy = New-Btn (Msg "预设2: 轻量配方 (无需塔希尔武器)" "Preset 2: Easy (Any Melee Donor)") 224 24 214 28
-$btnRcpFree = New-Btn (Msg "预设3: 极简免肝 (仅1个金属零件)" "Preset 3: Free (1 Metal Part Only)") 448 24 190 28
-
-$lblMuraBase = New-Lbl (Msg "高频村雨锻造底材要求:" "HF Murasama Base Weapon:") 16 66 155
+$lblMuraBase = New-Lbl (Msg "高频村雨制作所需底材剑:" "HF Murasama Base Sword:") 16 28 165
 $cmbMuraBase = New-Object System.Windows.Forms.ComboBox
 $cmbMuraBase.DropDownStyle = "DropDownList"
-$cmbMuraBase.Location = New-Object System.Drawing.Point(175, 63)
-$cmbMuraBase.Size = New-Object System.Drawing.Size(275, 24)
-[void]$cmbMuraBase.Items.Add((Msg "限定：塔希尔的武器 (默认)" "Tahir's Weapon Only (Default)"))
-[void]$cmbMuraBase.Items.Add((Msg "通用：任意近战武器 (推荐老档)" "Any Melee Weapon (Inherits Stats)"))
-[void]$cmbMuraBase.Items.Add((Msg "免底材：无需任何底材武器" "None (Materials Only, Base 1100 Dmg)"))
+$cmbMuraBase.Location = New-Object System.Drawing.Point(184, 25)
+$cmbMuraBase.Size = New-Object System.Drawing.Size(265, 24)
+[void]$cmbMuraBase.Items.Add((Msg "塔希尔的武器 (默认)" "Tahir's Weapon (Default)"))
+[void]$cmbMuraBase.Items.Add((Msg "中古长剑 (Medieval Long Sword)" "Medieval Long Sword"))
+[void]$cmbMuraBase.Items.Add((Msg "武士刀 (Katana)" "Katana"))
 $cmbMuraBase.SelectedIndex = 0
 
-$lblResBat = New-Lbl (Msg "共振同调蓝图耗电:" "Resonance Battery:") 465 66 118
-$numResBat = New-NumBox 584 63 54 0 99 1 0 5
+$lblResBat = New-Lbl (Msg "共振同调耗材(电池):" "Resonance Batteries:") 462 28 125
+$numResBat = New-NumBox 588 25 50 0 999 1 0 5
 
-# Column headers for 5 materials
-$hMat1 = New-Lbl (Msg "电池"     "Batteries")   155 102 82
-$hMat2 = New-Lbl (Msg "电子元件" "Electronics") 250 102 88
-$hMat3 = New-Lbl (Msg "电线"     "PowerCable")  345 102 82
-$hMat4 = New-Lbl (Msg "金属零件" "MetalParts")  440 102 82
-$hMat5 = New-Lbl (Msg "剃须刀片" "RazorBlade")  535 102 88
+$btnQtyDef  = New-Btn (Msg "恢复原版默认材料数量" "Restore Default Quantities") 16 64 198 28
+$btnQtyHalf = New-Btn (Msg "现有材料数量减半"     "Halve Material Quantities")   224 64 198 28
+$btnQtyMin  = New-Btn (Msg "最低材料数量 (免肝)"   "Minimum Material Quantities") 432 64 206 28
 
-$lblRowHf = New-Lbl (Msg "高频刀锻造材料:" "HF Blade Recipe:") 16 130 132
-$nHfBat   = New-NumBox 155 127 72 0 999 1 0 30
-$nHfElec  = New-NumBox 250 127 72 0 999 1 0 10
-$nHfCable = New-NumBox 345 127 72 0 999 1 0 30
-$nHfScrap = New-NumBox 440 127 72 0 999 1 0 30
-$nHfBlade = New-NumBox 535 127 72 0 999 1 0 10
+$hMat1 = New-Lbl (Msg "电池"     "Batteries")   155 104 82
+$hMat2 = New-Lbl (Msg "电子元件" "Electronics") 250 104 88
+$hMat3 = New-Lbl (Msg "电缆"     "PowerCable")  345 104 82
+$hMat4 = New-Lbl (Msg "金属零件" "MetalParts")  440 104 82
+$hMat5 = New-Lbl (Msg "锋刃"     "RazorBlade")  535 104 88
 
-$lblRowMu = New-Lbl (Msg "高频村雨锻造材料:" "HF Murasama Recipe:") 16 166 132
-$nMuBat   = New-NumBox 155 163 72 0 999 1 0 50
-$nMuElec  = New-NumBox 250 163 72 0 999 1 0 25
-$nMuCable = New-NumBox 345 163 72 0 999 1 0 30
-$nMuScrap = New-NumBox 440 163 72 0 999 1 0 30
-$nMuBlade = New-NumBox 535 163 72 0 999 1 0 20
+$lblRowHf = New-Lbl (Msg "高频刀所需材料数量:" "HF Blade Materials:") 16 132 136
+$nHfBat   = New-NumBox 155 129 72 0 999 1 0 30
+$nHfElec  = New-NumBox 250 129 72 0 999 1 0 10
+$nHfCable = New-NumBox 345 129 72 0 999 1 0 30
+$nHfScrap = New-NumBox 440 129 72 0 999 1 0 30
+$nHfBlade = New-NumBox 535 129 72 0 999 1 0 10
 
-$lblRcpSafe = New-Lbl (Msg "稳定性保障: 直接生成标准脚本包 (零内存硬改风险)，且 100% 保留你已同调的武器面板伤害与存档兼容性。" "Stability Guard: Rebuilds clean .scr inside .pak (zero memory corruption risk) & preserves absorbed damage.") 16 206 625 32
+$lblRowMu = New-Lbl (Msg "高频村雨所需材料数量:" "HF Murasama Materials:") 16 168 136
+$nMuBat   = New-NumBox 155 165 72 0 999 1 0 50
+$nMuElec  = New-NumBox 250 165 72 0 999 1 0 25
+$nMuCable = New-NumBox 345 165 72 0 999 1 0 30
+$nMuScrap = New-NumBox 440 165 72 0 999 1 0 30
+$nMuBlade = New-NumBox 535 165 72 0 999 1 0 20
+
+$lblRcpSafe = New-Lbl (Msg "说明: 单项材料填 0 即制作时不需要该材料（高频刀若 5 项全填 0 会自动保留 1 个金属零件以防合成界面异常）。修改材料数量与底材剑 100% 保留已同调的面板伤害与存档兼容性。" "Note: Set any material to 0 to omit it (HF Blade keeps 1 Metal Part if all 5 are 0 for UI safety). Preserves all absorbed weapon damage & save compatibility.") 16 208 625 46
 $lblRcpSafe.ForeColor = [System.Drawing.Color]::DimGray
 
 $grpRcp.Controls.AddRange(@(
-    $btnRcpStd, $btnRcpEasy, $btnRcpFree,
     $lblMuraBase, $cmbMuraBase, $lblResBat, $numResBat,
+    $btnQtyDef, $btnQtyHalf, $btnQtyMin,
     $hMat1, $hMat2, $hMat3, $hMat4, $hMat5,
     $lblRowHf, $nHfBat, $nHfElec, $nHfCable, $nHfScrap, $nHfBlade,
     $lblRowMu, $nMuBat, $nMuElec, $nMuCable, $nMuScrap, $nMuBlade,
@@ -831,18 +800,44 @@ $grpRcp.Controls.AddRange(@(
 ))
 $form.Controls.Add($grpRcp)
 
+# --- Group 2: In-Game Attack Speed Panel Master Switch ---
+$grpF8 = New-Object System.Windows.Forms.GroupBox
+$grpF8.Text = Msg "2. 游戏内攻速面板总开关 (默认关闭以保障原版稳定性；支持游戏运行中实时热生效)" "2. In-Game Speed Panel Master Switch (Off by default for stability; live hot-reloads in-game)"
+$grpF8.Location = New-Object System.Drawing.Point(16, 326)
+$grpF8.Size = New-Object System.Drawing.Size(654, 112)
+
+$chkF8 = New-Object System.Windows.Forms.CheckBox
+$chkF8.Text = Msg "允许在游戏内按 [F8] 打开调参面板，并解锁自定义攻速开关与调节逻辑" "Allow opening [F8] In-Game Panel & unlock [SPEED OVERRIDE] switch and speed sliders"
+$chkF8.Font = New-Object System.Drawing.Font("Microsoft YaHei UI", 9.5, [System.Drawing.FontStyle]::Bold)
+$chkF8.Location = New-Object System.Drawing.Point(18, 26)
+$chkF8.Size = New-Object System.Drawing.Size(620, 26)
+
+$lblF8Desc = New-Lbl (Msg "• 未勾选（默认）：游戏内按 F8 不会弹出面板，且强制锁定标准攻速逻辑（平时 1.00x / X键刀刃模式 1.40x）。`n• 勾选并保存后：进游戏按 F8 打开面板，将首行 [SPEED OVERRIDE] 拨至 ON 即可自由修改双刀与刀刃模式攻速。" "• Unchecked (Default): F8 panel is disabled in-game and standard speed logic (1.00x / 1.40x Blade Mode) is strictly enforced.`n• Checked: Press F8 in-game and toggle [SPEED OVERRIDE] ON to adjust HF Blade, Murasama & Blade Mode speeds.") 18 56 622 46
+$lblF8Desc.ForeColor = [System.Drawing.Color]::DimGray
+
+$grpF8.Controls.AddRange(@($chkF8, $lblF8Desc))
+$form.Controls.Add($grpF8)
+
 # --- Status & Apply Button ---
-$lblStatus = New-Lbl "" 18 536 650 24
+$lblStatus = New-Lbl "" 18 446 650 24
 $lblStatus.ForeColor = [System.Drawing.Color]::DarkGreen
 
-$btnApply = New-Btn (Msg "保存并应用到游戏 (Save & Apply to Game)" "Save & Apply to Game") 150 564 260 38
+$btnApply = New-Btn (Msg "保存并应用配置 (Save & Apply)" "Save & Apply Settings") 160 474 250 38
 $btnApply.BackColor = [System.Drawing.Color]::FromArgb(28, 130, 75)
 $btnApply.ForeColor = [System.Drawing.Color]::White
 $btnApply.FlatStyle = "Flat"
 $btnApply.Font = New-Object System.Drawing.Font("Microsoft YaHei UI", 10, [System.Drawing.FontStyle]::Bold)
 
-$btnClose = New-Btn (Msg "关闭" "Close") 426 564 110 38
+$btnClose = New-Btn (Msg "关闭" "Close") 426 474 110 38
 $form.Controls.AddRange(@($lblStatus, $btnApply, $btnClose))
+
+function Get-SelectedMuraBaseKey {
+    switch ($cmbMuraBase.SelectedIndex) {
+        1 { return "LongSword" }
+        2 { return "Katana" }
+        default { return "Tahir" }
+    }
+}
 
 function Set-RecipeControls([hashtable]$r) {
     $nHfBat.Value   = $r.HF_Bat
@@ -858,8 +853,8 @@ function Set-RecipeControls([hashtable]$r) {
     $nMuBlade.Value = $r.Mura_Blade
 
     $numResBat.Value = $r.Res_Bat
-    if ($r.Mura_Base -eq "AnyMelee") { $cmbMuraBase.SelectedIndex = 1 }
-    elseif ($r.Mura_Base -eq "None") { $cmbMuraBase.SelectedIndex = 2 }
+    if ($r.Mura_Base -eq "LongSword") { $cmbMuraBase.SelectedIndex = 1 }
+    elseif ($r.Mura_Base -eq "Katana") { $cmbMuraBase.SelectedIndex = 2 }
     else { $cmbMuraBase.SelectedIndex = 0 }
 }
 
@@ -867,12 +862,7 @@ function Load-FromGameDir([string]$dir) {
     if (-not (Test-ValidDyingLightDir $dir)) { return }
     $iniP = Join-Path $dir "mods\MGRR_HF_Blades\mgrr_blades.ini"
     $c = Read-ModIniConfig $iniP
-    $numHfSpd.Value   = [decimal](Clamp-Double $c.HFBladeSpeedMul 0.50 2.20)
-    $numMuraSpd.Value = [decimal](Clamp-Double $c.MurasamaSpeedMul 0.50 2.20)
-    $numBmSpd.Value   = [decimal](Clamp-Double $c.BM_SpeedMul 1.00 2.50)
-    $numBmCost.Value  = [decimal](Clamp-Int $c.BM_BatteryCost 0 99)
-    $numIaiCost.Value = [decimal](Clamp-Int $c.Iai_BatteryCost 0 99)
-    $chkF8.Checked    = ($c.EnableTuningMenu -ne 0)
+    $chkF8.Checked = ($c.EnableTuningMenu -ne 0)
 
     $pakP = Join-Path $dir "mods\MGRR_HF_Blades\MGRR_HF_Blades.pak"
     if (-not (Test-Path -LiteralPath $pakP)) { $pakP = Join-Path $dir "DW\Data3.pak" }
@@ -880,7 +870,7 @@ function Load-FromGameDir([string]$dir) {
     Set-RecipeControls $rcp
 
     $absInfo = if ($c.HFBladeAbsorbedDmg -gt 0 -or $c.MurasamaAbsorbedDmg -gt 0) {
-        Msg ("已读取当前配置（保留已同调基础值: 高频刀=" + (FmtF $c.HFBladeAbsorbedDmg) + " / 村雨=" + (FmtF $c.MurasamaAbsorbedDmg) + "）") `
+        Msg ("已读取当前配置（保留已同调基础伤害: 高频刀=" + (FmtF $c.HFBladeAbsorbedDmg) + " / 村雨=" + (FmtF $c.MurasamaAbsorbedDmg) + "）") `
             ("Loaded current config (Preserving absorbed base dmg: HF=" + (FmtF $c.HFBladeAbsorbedDmg) + " / Mura=" + (FmtF $c.MurasamaAbsorbedDmg) + ")")
     } else {
         Msg "已读取游戏目录当前模组配置。" "Loaded current mod settings from game folder."
@@ -889,19 +879,9 @@ function Load-FromGameDir([string]$dir) {
     $lblStatus.Text = $absInfo
 }
 
-# Wire up preset buttons
-$btnSpd1.Add_Click({ $numHfSpd.Value = 1.00; $numMuraSpd.Value = 1.00; $numBmSpd.Value = 1.40 })
-$btnSpd2.Add_Click({ $numHfSpd.Value = 1.25; $numMuraSpd.Value = 1.25; $numBmSpd.Value = 1.40 })
-$btnSpd3.Add_Click({ $numHfSpd.Value = 1.50; $numMuraSpd.Value = 1.50; $numBmSpd.Value = 1.45 })
-$btnSpd4.Add_Click({ $numHfSpd.Value = 1.85; $numMuraSpd.Value = 1.85; $numBmSpd.Value = 1.50 })
-
-$btnBatDef.Add_Click({  $numBmCost.Value = 10; $numIaiCost.Value = 10 })
-$btnBatHalf.Add_Click({ $numBmCost.Value = 5;  $numIaiCost.Value = 5  })
-$btnBatFree.Add_Click({ $numBmCost.Value = 0;  $numIaiCost.Value = 0  })
-
-$btnRcpStd.Add_Click({  Set-RecipeControls (Get-RecipePresetValues "Standard") })
-$btnRcpEasy.Add_Click({ Set-RecipeControls (Get-RecipePresetValues "Easy") })
-$btnRcpFree.Add_Click({ Set-RecipeControls (Get-RecipePresetValues "Free") })
+$btnQtyDef.Add_Click({  Set-RecipeControls (Get-DefaultRecipe "Default" (Get-SelectedMuraBaseKey)) })
+$btnQtyHalf.Add_Click({ Set-RecipeControls (Get-DefaultRecipe "Half"    (Get-SelectedMuraBaseKey)) })
+$btnQtyMin.Add_Click({  Set-RecipeControls (Get-DefaultRecipe "Min"     (Get-SelectedMuraBaseKey)) })
 
 $btnBrowse.Add_Click({
     $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
@@ -940,21 +920,15 @@ $btnApply.Add_Click({
     try {
         $iniP = Join-Path $root "mods\MGRR_HF_Blades\mgrr_blades.ini"
         $curIni = Read-ModIniConfig $iniP
-        $curIni.HFBladeSpeedMul  = [double]$numHfSpd.Value
-        $curIni.MurasamaSpeedMul = [double]$numMuraSpd.Value
-        $curIni.BM_SpeedMul      = [double]$numBmSpd.Value
-        $curIni.BM_BatteryCost   = [int]$numBmCost.Value
-        $curIni.Iai_BatteryCost  = [int]$numIaiCost.Value
         $curIni.EnableTuningMenu = if ($chkF8.Checked) { 1 } else { 0 }
-
-        $baseMode = switch ($cmbMuraBase.SelectedIndex) {
-            1 { "AnyMelee" }
-            2 { "None" }
-            default { "Tahir" }
+        if ($curIni.EnableTuningMenu -eq 0) {
+            # Turning off the master switch also locks off in-game speed override logic
+            $curIni.EnableSpeedOverride = 0
         }
+
         $rcp = @{
             HF_Bat=[int]$nHfBat.Value; HF_Elec=[int]$nHfElec.Value; HF_Cable=[int]$nHfCable.Value; HF_Scrap=[int]$nHfScrap.Value; HF_Blade=[int]$nHfBlade.Value
-            Mura_Base=$baseMode
+            Mura_Base=(Get-SelectedMuraBaseKey)
             Mura_Bat=[int]$nMuBat.Value; Mura_Elec=[int]$nMuElec.Value; Mura_Cable=[int]$nMuCable.Value; Mura_Scrap=[int]$nMuScrap.Value; Mura_Blade=[int]$nMuBlade.Value
             Res_Bat=[int]$numResBat.Value
         }
@@ -964,21 +938,21 @@ $btnApply.Add_Click({
 
         if ($res.PakLockedByGame) {
             $lblStatus.ForeColor = [System.Drawing.Color]::DarkOrange
-            $lblStatus.Text = Msg "攻速与耗电已实时生效！蓝图材料需退出游戏后重按一次保存。" "Speed & battery live-updated! Close game and click Save again to update blueprint pak."
+            $lblStatus.Text = Msg "F8 面板总开关已实时生效！但因游戏正在运行锁住 .pak，材料修改需退出游戏后再点一次保存。" "F8 switch updated live! Close game and click Save again to update crafting .pak."
             [System.Windows.Forms.MessageBox]::Show(
-                (Msg "攻速与技能电池消耗已成功保存并将在 1.5 秒内在游戏内热重载生效！`n`n注意：由于游戏正在运行锁住了 .pak 文件，蓝图锻造材料配方需在退出游戏后再点一次【保存】方可更新。" "Attack speeds & battery costs saved and will hot-reload in-game within 1.5s!`n`nNote: Because DyingLightGame.exe is running and locks .pak files, close the game and click Save again if you changed blueprint crafting recipes."),
-                (Msg "部分已实时生效" "Live Settings Applied"),
+                (Msg "游戏内 F8 攻速面板开关已在 1.5 秒内实时生效！`n`n注意：由于《消逝的光芒》正在运行并锁住了 .pak 脚本包，武器制作材料与底材剑的修改请在退出游戏后再点击一次【保存并应用配置】。" "In-game F8 speed panel switch has been live-updated (within 1.5s)!`n`nNote: Because DyingLightGame.exe is running and locks .pak files, please exit the game and click [Save & Apply] again to update weapon crafting materials."),
+                (Msg "开关已实时生效" "Switch Live-Updated"),
                 [System.Windows.Forms.MessageBoxButtons]::OK,
                 [System.Windows.Forms.MessageBoxIcon]::Information
             ) | Out-Null
         } else {
             $fbNote = if ($res.AutoFallback) {
-                Msg "`n(注：无底材蓝图材料全为 0 时已自动保底设为 金属零件x1，防止合成 UI 异常)" "`n(Note: Material-only blueprint with all 0s auto-kept Metal Parts x1 for UI safety)"
+                Msg "`n(注：高频刀无底材剑，5项材料全填 0 时已自动保底保留「金属零件×1」，防止合成界面异常)" "`n(Note: HF Blade has no base sword; kept Metal Parts x1 when all 5 were 0 for UI safety)"
             } else { "" }
             $lblStatus.ForeColor = [System.Drawing.Color]::Green
-            $lblStatus.Text = Msg "保存成功！攻速/耗电进游戏即生效（若改了蓝图配方重进游戏生效）。" "Saved successfully! Speeds & battery costs active immediately."
+            $lblStatus.Text = Msg "保存成功！锻造材料与 F8 攻速面板开关已写入游戏目录。" "Saved successfully! Crafting materials & F8 speed panel switch applied."
             [System.Windows.Forms.MessageBox]::Show(
-                ((Msg "已成功保存并应用到游戏！`n- 攻速与电池消耗：立即生效（游戏运行中 1.5 秒自动热重载）`n- 蓝图锻造配方：下次启动游戏即生效" "Successfully saved and applied to Dying Light!`n- Attack Speeds & Battery Costs: Active immediately (hot-reloads in 1.5s)`n- Blueprint Recipes: Active on next game launch") + $fbNote),
+                ((Msg "已成功保存并应用到游戏！`n- 武器制作材料与底材剑：启动游戏即可生效`n- 游戏内 F8 攻速面板开关：已更新（若开启，进游戏按 F8 并将 SPEED OVERRIDE 设为 ON 即可修改攻速）" "Successfully saved and applied to Dying Light!`n- Crafting Materials & Base Sword: Active on game launch`n- In-Game F8 Speed Panel Switch: Updated (if enabled, press F8 in-game and turn SPEED OVERRIDE ON to modify speeds)") + $fbNote),
                 (Msg "保存成功" "Applied Successfully"),
                 [System.Windows.Forms.MessageBoxButtons]::OK,
                 [System.Windows.Forms.MessageBoxIcon]::Information
@@ -996,6 +970,13 @@ $btnApply.Add_Click({
 
 if (Test-ValidDyingLightDir $initRoot) {
     Load-FromGameDir $initRoot
+}
+
+if ($SmokeTestGui) {
+    $form.Add_Shown({
+        Write-Host ("GUI_SMOKE_OK | Title={0} | BaseItems={1} | F8Checked={2}" -f $form.Text, $cmbMuraBase.Items.Count, $chkF8.Checked)
+        $form.Close()
+    })
 }
 
 [void]$form.ShowDialog()

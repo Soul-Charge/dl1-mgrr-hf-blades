@@ -10,5 +10,7 @@
   "Craftplan_MGR_HF_Blade_Resonance_N": "高频刀 · 共振同调",
   "Craftplan_MGR_HF_Blade_Resonance_D": "消耗任意近战武器与少量电池进行高频共振同调，将所选武器的完整面板伤害同步铭刻至高频刀。",
   "Craftplan_MGR_HF_Murasama_Resonance_N": "高频村雨 · 共振同调",
-  "Craftplan_MGR_HF_Murasama_Resonance_D": "消耗任意近战武器与少量电池进行高频共振同调，继承所选武器的完整面板伤害，并根据祭品品质（绿至白金：1.10x～1.60x）额外激发妖刀面板加成。"
+  "Craftplan_MGR_HF_Murasama_Resonance_D": "消耗任意近战武器与少量电池进行高频共振同调，继承所选武器的完整面板伤害，并根据祭品品质（绿至白金：1.10x～1.60x）额外激发妖刀面板加成。",
+  "Base_Wpn_Melee_LongSwordB": "中古长剑",
+  "Base_Wpn_Melee_ShortSwordC": "武士刀"
 }

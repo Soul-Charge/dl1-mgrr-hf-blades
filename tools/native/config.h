@@ -9,6 +9,7 @@
 
 struct ModConfig {
     // [Speed]
+    bool enableSpeedOverride = false; // Must have BOTH enableTuningMenu && enableSpeedOverride for custom speeds
     float hfBladeSpeedMul = 1.00f;
     float murasamaSpeedMul = 1.00f;
     bool accelerateDraw = true;
@@ -153,7 +154,7 @@ inline void LogInit(const char* gameDir) {
     std::snprintf(g_logPath, sizeof(g_logPath), "%s\\mods\\MGRR_HF_Blades\\mgrr_blades.log", gameDir);
     FILE* f = std::fopen(g_logPath, "w");
     if (f) {
-        std::fprintf(f, "=== MGRR HF Blades Native Plugin v1.5 (v0.1.1) ===\n");
+        std::fprintf(f, "=== MGRR HF Blades Native Plugin v1.6 (v0.1.1-beta) ===\n");
         std::fclose(f);
     }
 }
@@ -206,6 +207,8 @@ inline void SaveConfig() {
         "; Press X in-game (while holding HF Blade/Murasama) for Blade Mode.\n"
         "; ============================================================\n\n"
         "[Speed]\n"
+        "; Custom speed logic is active ONLY when BOTH EnableTuningMenu=1 AND EnableSpeedOverride=1\n"
+        "EnableSpeedOverride=%d\n"
         "HFBladeSpeedMul=%.2f\n"
         "MurasamaSpeedMul=%.2f\n"
         "AccelerateDraw=%d\n"
@@ -255,6 +258,7 @@ inline void SaveConfig() {
         "UpLift=%.2f\n"
         "BurstSpeedMul=%.2f\n"
         "ZanshinSpeedMul=%.2f\n",
+        g_cfg.enableSpeedOverride ? 1 : 0,
         g_cfg.hfBladeSpeedMul,
         g_cfg.murasamaSpeedMul,
         g_cfg.accelerateDraw ? 1 : 0,
@@ -304,6 +308,7 @@ inline void LoadConfig() {
         SaveConfig();
         return;
     }
+    g_cfg.enableSpeedOverride = ReadIniInt("Speed", "EnableSpeedOverride", 0) != 0;
     g_cfg.hfBladeSpeedMul = ReadIniFloat("Speed", "HFBladeSpeedMul", 1.00f);
     g_cfg.murasamaSpeedMul = ReadIniFloat("Speed", "MurasamaSpeedMul", 1.00f);
     g_cfg.accelerateDraw = ReadIniInt("Speed", "AccelerateDraw", 1) != 0;
@@ -351,7 +356,8 @@ inline void LoadConfig() {
     ClampConfig();
     g_lastIniMtime = QueryIniMtime();
 
-    LogMsg("Config loaded: HF=%.2fx Mura=%.2fx Abs=(%.1f,%.1f) InfDur=%d NoSlot=%d TuningMenu=%d BM=(cost=%d dur=%.1fs spd=%.2fx dmg=%.2fx slow=%.2f) IaiCost=%d",
+    LogMsg("Config loaded: SpeedOvr=%d HF=%.2fx Mura=%.2fx Abs=(%.1f,%.1f) InfDur=%d NoSlot=%d TuningMenu=%d BM=(cost=%d dur=%.1fs spd=%.2fx dmg=%.2fx slow=%.2f) IaiCost=%d",
+           g_cfg.enableSpeedOverride ? 1 : 0,
            g_cfg.hfBladeSpeedMul, g_cfg.murasamaSpeedMul,
            g_cfg.hfBladeAbsorbedDmg, g_cfg.murasamaAbsorbedDmg,
            g_cfg.infiniteDurability ? 1 : 0, g_cfg.disableUpgradeSlots ? 1 : 0,

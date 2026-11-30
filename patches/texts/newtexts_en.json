@@ -10,5 +10,7 @@
   "Craftplan_MGR_HF_Blade_Resonance_N": "HF Blade - Resonance Sync",
   "Craftplan_MGR_HF_Blade_Resonance_D": "Consume any melee weapon and batteries to synchronize its full panel damage into your HF Blade through high-frequency resonance.",
   "Craftplan_MGR_HF_Murasama_Resonance_N": "HF Murasama - Resonance Sync",
-  "Craftplan_MGR_HF_Murasama_Resonance_D": "Consume any melee weapon and batteries to inherit its full panel damage into your HF Murasama, plus an extra bonus scaled by donor quality (Green to Platinum: 1.10x-1.60x)."
+  "Craftplan_MGR_HF_Murasama_Resonance_D": "Consume any melee weapon and batteries to inherit its full panel damage into your HF Murasama, plus an extra bonus scaled by donor quality (Green to Platinum: 1.10x-1.60x).",
+  "Base_Wpn_Melee_LongSwordB": "Medieval Long Sword",
+  "Base_Wpn_Melee_ShortSwordC": "Katana"
 }

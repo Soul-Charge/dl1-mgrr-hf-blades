@@ -3,7 +3,7 @@
 > **🌐 语言切换 / Language**: **[简体中文教程 (INSTALL.md)](INSTALL.md)** | **English Guide**
 
 > [!WARNING]
-> **Public Beta (`v0.1.0-beta.1`) & OS Compatibility Notice**
+> **Public Beta (`v0.1.1-beta`) & OS Compatibility Notice**
 > 1. **Public Beta Risk**: This release is an early public beta and has not yet undergone extensive full-playthrough testing. **Unknown bugs may exist.** Always back up your save files before installing (use the included one-click `Backup_Saves.bat`!).
 > 2. **OS Compatibility**: Developed and tested on **Windows 10 (64-bit)**; **Windows 11 compatibility has NOT been tested**.
 > 3. **Target Game Version**: Steam *Dying Light 1* latest version (`1.55`).
@@ -25,12 +25,12 @@ No need to hunt down your Steam numeric ID manually! The release archive include
 
 ### ❌ Common Mistake: Do NOT Click the Wrong Download Button!
 - **WRONG**: Clicking the green **`<> Code` → `Download ZIP`** button on the repo homepage, or downloading `Source code (zip)` — those only contain raw C++/Python source code for developers, **NOT** the playable mod or installer!
-- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip`**.
+- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.1-beta.zip`**.
 
 ---
 
 ### ✅ Step 1: Extract All Files
-Right-click `DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
+Right-click `DL1-MGRR-HF-Blades-v0.1.1-beta.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
 
 > ⚠️ **Do NOT** double-click `.bat` files directly inside WinRAR / 7-Zip / File Explorer's archive preview window — extract the entire folder first!
 
@@ -38,7 +38,7 @@ Extracted folder contents:
 ```text
 ├── Backup_Saves.bat         <-- Double-click: Back up your game saves into this folder
 ├── Install_Mod.bat          <-- Double-click: One-click automatic mod installer
-├── Configure_Mod.bat        <-- Double-click: Visual GUI to tweak Attack Speed, Battery Cost & Blueprint Recipes!
+├── Configure_Mod.bat        <-- Double-click: GUI for Crafting Material Counts, Base Sword & F8 Speed Panel Switch!
 ├── Uninstall_Mod.bat        <-- Double-click: One-click clean uninstall & vanilla restore
 ├── README_EN.txt            <-- Offline English guide
 ├── 安装说明_README.txt       <-- Offline Simplified Chinese guide
@@ -98,13 +98,12 @@ Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom devel
    - *Requirements*: Vanilla **"Power Attack"** melee skill unlocked + at least **10 Batteries** in inventory.
    - While holding **HF Murasama**, **Hold Left Mouse Button**: Sheathes the blade at your left hip in a ready stance surrounded by a 360° inward-converging crimson HF lightning aura.
    - **Release Left Mouse Button**: Spends 10 Batteries to execute a high-speed horizontal draw, firing 4 staggered 3D MGRR crimson slash waves and knocking down / slicing all enemies within a **6.0m 360° radius** (`2.20x` damage)!
-3. **Visual Speed, Battery & Recipe Configurator — Double-Click `Configure_Mod.bat` (New in `v0.1.1`!)**
-   - Want faster normal swings, zero-battery unlimited Blade Mode, or already sold *Tahir's Weapon* on an old save?
-   - Double-click **`Configure_Mod.bat`** in your extracted mod folder to open a visual GUI window:
-     - **Attack Speeds**: One-click presets (`1.00x` / `1.25x` / `1.50x` / `1.85x`) or custom values (`0.50x–2.20x` safely clamped; **live hot-reloads in-game within 1.5s** without restarting!);
-     - **Skill Battery Costs**: Set Blade Mode or Murasama Iai cost to `0` for unlimited free activation (live hot-reloads in-game);
-     - **Blueprint Crafting Recipes**: Switch between **Standard**, **Easy (Any Melee Donor)**, **Free (1 Metal Part Only)**, or customize every material count (takes effect on next game launch while preserving your absorbed resonance damage);
-     - You can also toggle the **`F8` In-Game Live Tuning Panel** checkbox right inside the window.
+3. **Crafting Material GUI & In-Game Speed Panel Switch — Double-Click `Configure_Mod.bat` (New in `v0.1.1-beta`!)**
+   - Need fewer crafting parts, already sold *Tahir's Weapon* on an old save, or want to tune swing speeds in-game?
+   - Double-click **`Configure_Mod.bat`** in your extracted mod folder to open the standalone configuration GUI:
+     - **Crafting Material Quantities**: Freely adjust existing material counts for HF Blade, HF Murasama, and Resonance blueprints (with Default / Half / Minimum quick buttons; takes effect on next game launch while preserving absorbed weapon damage);
+     - **HF Murasama Base Sword**: Switch the required donor sword between **Tahir's Weapon** (default), **Medieval Long Sword**, or **Katana**;
+     - **In-Game Speed Panel Master Switch (`F8`)**: Disabled by default to guarantee vanilla stability (pressing `F8` does nothing and standard speeds are enforced). Only after checking this switch and saving can you press **`F8`** in-game, toggle **`SPEED OVERRIDE`** to **`ON`**, and modify HF Blade, Murasama, and **Blade Mode** (`X`) swing speeds!
 
 ---
 

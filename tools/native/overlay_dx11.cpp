@@ -189,7 +189,7 @@ bool PointInRect(float px, float py, float x, float y, float w, float h) {
 constexpr float PANEL_X = 32.0f;
 constexpr float PANEL_Y = 36.0f;
 constexpr float PANEL_W = 600.0f;
-constexpr float PANEL_H = 594.0f;
+constexpr float PANEL_H = 620.0f;
 
 int g_confirmResetBlade = 0; // 0=none, 1=HF, 2=Murasama
 ULONGLONG g_confirmResetUntilMs = 0;
@@ -214,10 +214,12 @@ void CancelConfirmations() {
 void ResetDefaults() {
     float keepHfAbs = g_cfg.hfBladeAbsorbedDmg;
     float keepMuraAbs = g_cfg.murasamaAbsorbedDmg;
+    bool keepMenu = g_cfg.enableTuningMenu;
     ModConfig def;
     g_cfg = def;
     g_cfg.hfBladeAbsorbedDmg = keepHfAbs;
     g_cfg.murasamaAbsorbedDmg = keepMuraAbs;
+    g_cfg.enableTuningMenu = keepMenu;
     GameHooks::ApplyLiveSlowMoIfActive();
     SetStatusToast("TUNING DEFAULTS RESTORED", 1800);
 }
@@ -265,12 +267,16 @@ LRESULT CALLBACK Hook_WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (PointInRect(g_mouseX, g_mouseY, PANEL_X, PANEL_Y, PANEL_W, PANEL_H)) {
                 return 0;
             }
-        } else if (msg == WM_KEYDOWN) {
-            if (wp == VK_ESCAPE) {
+        } else if (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR) {
+            if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
                 g_menuOpen = false;
                 g_draggingRow = -1;
                 CancelConfirmations();
                 return 0;
+            }
+            if (wp == VK_RETURN || wp == VK_UP || wp == VK_DOWN || wp == VK_LEFT || wp == VK_RIGHT ||
+                (msg == WM_CHAR && (wp == '\r' || wp == '\n'))) {
+                return 0; // Prevent Enter/Arrows inside F8 menu from opening game chat
             }
         }
     }
@@ -408,10 +414,18 @@ void HandleKeyboardMenuNav(MenuRow* rows, int rowCount) {
     if (up && !prevUp) g_selectedRow = (g_selectedRow + rowCount - 1) % rowCount;
     if (down && !prevDown) g_selectedRow = (g_selectedRow + 1) % rowCount;
 
+    auto isSpeedRow = [](const MenuRow& row) {
+        return row.fPtr == &g_cfg.hfBladeSpeedMul ||
+               row.fPtr == &g_cfg.murasamaSpeedMul ||
+               row.fPtr == &g_cfg.bladeModeSpeedMul;
+    };
+
     MenuRow& r = rows[g_selectedRow];
     if ((left && !prevLeft) || (right && !prevRight)) {
         float dir = (right && !prevRight) ? 1.0f : -1.0f;
-        if (r.kind == ROW_SLIDER_F && r.fPtr) {
+        if (isSpeedRow(r) && !g_cfg.enableSpeedOverride) {
+            SetStatusToast("TURN ON [SPEED OVERRIDE] FIRST", 1800);
+        } else if (r.kind == ROW_SLIDER_F && r.fPtr) {
             *r.fPtr = std::max(r.minV, std::min(r.maxV, *r.fPtr + dir * r.stepV));
             if (r.fPtr == &g_cfg.bladeModeSlowMoScale) GameHooks::ApplyLiveSlowMoIfActive();
         } else if (r.kind == ROW_SLIDER_I && r.iPtr) {
@@ -435,13 +449,24 @@ void BuildUI() {
     g_verts.clear();
     ULONGLONG nowMs = GetTickCount64();
 
-    // Update live mouse cursor coords from Win32 when menu open
+    // Update live mouse cursor coords & click state from Win32 when menu open
     if (g_menuOpen && g_hwnd) {
         POINT pt{};
         if (GetCursorPos(&pt) && ScreenToClient(g_hwnd, &pt)) {
             g_mouseX = static_cast<float>(pt.x);
             g_mouseY = static_cast<float>(pt.y);
         }
+        static bool prevAsyncLmb = false;
+        HWND fg = GetForegroundWindow();
+        DWORD fgPid = 0;
+        if (fg) GetWindowThreadProcessId(fg, &fgPid);
+        bool asyncLmb = (fgPid == GetCurrentProcessId()) && ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
+        if (asyncLmb && !prevAsyncLmb) {
+            g_mouseJustPressed = true;
+        }
+        g_mouseDown = asyncLmb;
+        if (!asyncLmb) g_draggingRow = -1;
+        prevAsyncLmb = asyncLmb;
     }
 
     // -----------------------------------------------------------------
@@ -621,9 +646,10 @@ void BuildUI() {
         : "[RESET MURASAMA ABSORBED DMG]";
 
     MenuRow rows[] = {
+        {"SPEED OVERRIDE",      ROW_BOOL,     nullptr, nullptr, &g_cfg.enableSpeedOverride, 0, 1, 1, "", 0},
         {"HF BLADE SPEED",      ROW_SLIDER_F, &g_cfg.hfBladeSpeedMul, nullptr, nullptr, 0.50f, 2.20f, 0.05f, "X", 0},
         {"MURASAMA SPEED",      ROW_SLIDER_F, &g_cfg.murasamaSpeedMul, nullptr, nullptr, 0.50f, 2.20f, 0.05f, "X", 0},
-        {"BM SPEED MUL",        ROW_SLIDER_F, &g_cfg.bladeModeSpeedMul, nullptr, nullptr, 1.00f, 2.50f, 0.05f, "X", 0},
+        {"BLADE MODE SPEED",    ROW_SLIDER_F, &g_cfg.bladeModeSpeedMul, nullptr, nullptr, 1.00f, 2.50f, 0.05f, "X", 0},
         {"HF BLADE DMG MUL",    ROW_SLIDER_F, &g_cfg.hfBladeDamageMul, nullptr, nullptr, 0.20f, 5.00f, 0.05f, "X", 0},
         {"MURASAMA DMG MUL",    ROW_SLIDER_F, &g_cfg.murasamaDamageMul, nullptr, nullptr, 0.20f, 5.00f, 0.05f, "X", 0},
         {"BM DURATION",         ROW_SLIDER_F, &g_cfg.bladeModeDurationSec, nullptr, nullptr, 2.0f, 30.0f, 1.0f, "S", 0},
@@ -649,7 +675,7 @@ void BuildUI() {
     PushQuad(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 0.04f, 0.06f, 0.09f, 0.90f);
     PushRectOutline(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 1.5f, 0.12f, 0.88f, 1.00f, 0.85f);
     PushQuad(PANEL_X, PANEL_Y, PANEL_W, 34.0f, 0.06f, 0.15f, 0.22f, 0.94f);
-    PushText(PANEL_X + 14.0f, PANEL_Y + 9.0f, 2.0f, "MGRR HF BLADES - LIVE TUNING [F8]", 0.18f, 0.94f, 1.0f, 1.0f);
+    PushText(PANEL_X + 14.0f, PANEL_Y + 9.0f, 2.0f, "MGRR HF BLADES - SPEED & TUNING [F8]", 0.18f, 0.94f, 1.0f, 1.0f);
 
     float rowY = PANEL_Y + 42.0f;
     const float rowH = 25.5f;
@@ -657,11 +683,13 @@ void BuildUI() {
     const float sliderW = 240.0f;
 
     for (int i = 0; i < rowCount; ++i) {
-        if (i == 15) {
+        if (i == 16) {
             PushQuad(PANEL_X + 12.0f, rowY + 2.0f, PANEL_W - 24.0f, 1.5f, 0.14f, 0.72f, 0.88f, 0.60f);
             rowY += 7.0f;
         }
         MenuRow& r = rows[i];
+        bool isSpdSlider = (r.fPtr == &g_cfg.hfBladeSpeedMul || r.fPtr == &g_cfg.murasamaSpeedMul || r.fPtr == &g_cfg.bladeModeSpeedMul);
+        bool spdLocked = isSpdSlider && !g_cfg.enableSpeedOverride;
         bool hovered = PointInRect(g_mouseX, g_mouseY, PANEL_X + 8.0f, rowY, PANEL_W - 16.0f, rowH - 2.0f);
         if (hovered) g_selectedRow = i;
         bool sel = (g_selectedRow == i);
@@ -673,9 +701,9 @@ void BuildUI() {
             PushQuad(PANEL_X + 8.0f, rowY, PANEL_W - 16.0f, rowH - 2.0f, 0.10f, 0.24f, 0.34f, 0.82f);
         }
 
-        float lr = isDangerBtn ? 1.0f : (sel ? 1.0f : 0.82f);
-        float lg = isDangerBtn ? 0.85f : (sel ? 1.0f : 0.88f);
-        float lb = isDangerBtn ? 0.25f : (sel ? 1.0f : 0.94f);
+        float lr = isDangerBtn ? 1.0f : (spdLocked ? 0.50f : (sel ? 1.0f : 0.82f));
+        float lg = isDangerBtn ? 0.85f : (spdLocked ? 0.54f : (sel ? 1.0f : 0.88f));
+        float lb = isDangerBtn ? 0.25f : (spdLocked ? 0.58f : (sel ? 1.0f : 0.94f));
         PushText(PANEL_X + 16.0f, rowY + 6.0f, 1.60f, r.label, lr, lg, lb, 1.0f);
 
         if (r.kind == ROW_SLIDER_F || r.kind == ROW_SLIDER_I) {
@@ -685,9 +713,13 @@ void BuildUI() {
 
             // Mouse click/drag on slider bar
             if (g_mouseJustPressed && PointInRect(g_mouseX, g_mouseY, sliderX - 6.0f, rowY, sliderW + 12.0f, rowH)) {
-                g_draggingRow = i;
+                if (spdLocked) {
+                    SetStatusToast("TURN ON [SPEED OVERRIDE] FIRST", 1800);
+                } else {
+                    g_draggingRow = i;
+                }
             }
-            if (g_draggingRow == i && g_mouseDown) {
+            if (!spdLocked && g_draggingRow == i && g_mouseDown) {
                 float nt = std::max(0.0f, std::min(1.0f, (g_mouseX - sliderX) / sliderW));
                 float raw = r.minV + nt * (r.maxV - r.minV);
                 float snapped = std::round(raw / r.stepV) * r.stepV;
@@ -705,20 +737,24 @@ void BuildUI() {
             // Track + fill + knob
             float barY = rowY + 8.0f;
             PushQuad(sliderX, barY, sliderW, 7.0f, 0.16f, 0.20f, 0.25f, 0.95f);
-            bool isMuraRow = (i == 2);
-            float fr = isMuraRow ? 0.96f : 0.14f;
-            float fg = isMuraRow ? 0.24f : 0.86f;
-            float fb = isMuraRow ? 0.24f : 1.00f;
+            bool isMuraRow = (r.fPtr == &g_cfg.murasamaSpeedMul || r.fPtr == &g_cfg.murasamaDamageMul);
+            float fr = spdLocked ? 0.34f : (isMuraRow ? 0.96f : 0.14f);
+            float fg = spdLocked ? 0.38f : (isMuraRow ? 0.24f : 0.86f);
+            float fb = spdLocked ? 0.42f : (isMuraRow ? 0.24f : 1.00f);
             PushQuad(sliderX, barY, sliderW * t, 7.0f, fr, fg, fb, 0.95f);
-            PushQuad(sliderX + sliderW * t - 4.0f, rowY + 4.0f, 8.0f, 15.0f, 0.95f, 0.98f, 1.0f, 1.0f);
+            PushQuad(sliderX + sliderW * t - 4.0f, rowY + 4.0f, 8.0f, 15.0f,
+                     spdLocked ? 0.55f : 0.95f, spdLocked ? 0.58f : 0.98f, spdLocked ? 0.62f : 1.0f, 1.0f);
 
             char valBuf[32];
-            if (r.kind == ROW_SLIDER_F) {
+            if (spdLocked) {
+                std::snprintf(valBuf, sizeof(valBuf), "LOCKED");
+            } else if (r.kind == ROW_SLIDER_F) {
                 std::snprintf(valBuf, sizeof(valBuf), "%.2f%s", curVal, r.unit);
             } else {
                 std::snprintf(valBuf, sizeof(valBuf), "%d%s", static_cast<int>(curVal), r.unit);
             }
-            PushText(sliderX + sliderW + 14.0f, rowY + 6.0f, 1.60f, valBuf, 0.95f, 0.98f, 1.0f, 1.0f);
+            PushText(sliderX + sliderW + 14.0f, rowY + 6.0f, 1.60f, valBuf,
+                     spdLocked ? 0.55f : 0.95f, spdLocked ? 0.58f : 0.98f, spdLocked ? 0.62f : 1.0f, 1.0f);
         } else if (r.kind == ROW_BOOL && r.bPtr) {
             if (g_mouseJustPressed && hovered) {
                 *r.bPtr = !(*r.bPtr);

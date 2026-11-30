@@ -730,12 +730,23 @@ void TickMainThread() {
 
 float GetEffectiveSpeedMul(int bladeType) {
     if (bladeType != 1 && bladeType != 2) return 1.0f;
-    float baseMul = (bladeType == 1) ? g_cfg.hfBladeSpeedMul : g_cfg.murasamaSpeedMul;
-    baseMul = ClampFloat(baseMul, kMinBaseSpeedMul, kMaxBaseSpeedMul);
+
+    // Dual stability gate: custom speed modification is ONLY active when the external
+    // configurator enabled the F8 speed panel (enableTuningMenu) AND the in-game
+    // SPEED OVERRIDE switch (enableSpeedOverride) is turned ON.
+    const bool allowSpeedMod = g_cfg.enableTuningMenu && g_cfg.enableSpeedOverride;
+
+    float baseMul = 1.00f;
+    if (allowSpeedMod) {
+        baseMul = (bladeType == 1) ? g_cfg.hfBladeSpeedMul : g_cfg.murasamaSpeedMul;
+        baseMul = ClampFloat(baseMul, kMinBaseSpeedMul, kMaxBaseSpeedMul);
+    }
 
     float mul = baseMul;
     if (g_state.bladeModeActive) {
-        float bmMul = ClampFloat(g_cfg.bladeModeSpeedMul, kMinBladeModeSpeedMul, kMaxBladeModeSpeedMul);
+        float bmMul = allowSpeedMod
+            ? ClampFloat(g_cfg.bladeModeSpeedMul, kMinBladeModeSpeedMul, kMaxBladeModeSpeedMul)
+            : 1.40f;
         mul *= bmMul;
     }
     if (mul < kMinBaseSpeedMul) mul = kMinBaseSpeedMul;
@@ -750,9 +761,9 @@ float GetEffectiveSpeedMul(int bladeType) {
 
 // Keep Murasama Iai quick-draw timing isolated from extreme normal light-swing speed multipliers
 float GetIaiIsolatedSpeedMul() {
-    float mul = g_state.bladeModeActive
-        ? ClampFloat(g_cfg.bladeModeSpeedMul, 1.00f, 1.60f)
-        : 1.00f;
+    const bool allowSpeedMod = g_cfg.enableTuningMenu && g_cfg.enableSpeedOverride;
+    float bmSpd = allowSpeedMod ? ClampFloat(g_cfg.bladeModeSpeedMul, 1.00f, 1.60f) : 1.40f;
+    float mul = g_state.bladeModeActive ? bmSpd : 1.00f;
     if (g_state.bladeModeActive && g_cfg.compensateBladeSpeedInSlowMo &&
         g_appliedWorldScale > 0.14f && g_appliedWorldScale < 0.99f) {
         mul /= g_appliedWorldScale;
