@@ -668,6 +668,18 @@ void TickMainThread() {
         g_state.cachedBatteries = QueryBatteryCount(player);
     }
 
+    // Poll external mgrr_blades.ini changes every 1500ms for live hot-reload from Configure_Mod.bat
+    static ULONGLONG s_lastIniPollMs = 0;
+    if (now - s_lastIniPollMs >= 1500) {
+        s_lastIniPollMs = now;
+        if (PollExternalIniReload()) {
+            if (g_state.bladeModeActive) {
+                ApplyWorldTimeScale(g_cfg.bladeModeSlowMoScale);
+            }
+            SetStatusToast("CONFIG RELOADED FROM INI", 2000);
+        }
+    }
+
     // Handle pending weapon panel reset
     int resetTarget = g_pendingResetTarget.exchange(0);
     if (resetTarget == 1 || resetTarget == 2) {
@@ -718,13 +730,30 @@ void TickMainThread() {
 
 float GetEffectiveSpeedMul(int bladeType) {
     if (bladeType != 1 && bladeType != 2) return 1.0f;
-    // Strictly 1.00x (vanilla katana speed) outside Blade Mode
-    if (!g_state.bladeModeActive) return 1.0f;
+    float baseMul = (bladeType == 1) ? g_cfg.hfBladeSpeedMul : g_cfg.murasamaSpeedMul;
+    baseMul = ClampFloat(baseMul, kMinBaseSpeedMul, kMaxBaseSpeedMul);
 
-    float mul = g_cfg.bladeModeSpeedMul;
-    if (mul < 0.25f) mul = 0.25f;
-    if (mul > 4.00f) mul = 4.00f;
-    if (g_cfg.compensateBladeSpeedInSlowMo &&
+    float mul = baseMul;
+    if (g_state.bladeModeActive) {
+        float bmMul = ClampFloat(g_cfg.bladeModeSpeedMul, kMinBladeModeSpeedMul, kMaxBladeModeSpeedMul);
+        mul *= bmMul;
+    }
+    if (mul < kMinBaseSpeedMul) mul = kMinBaseSpeedMul;
+    if (mul > kMaxTotalEffectiveSpeedMul) mul = kMaxTotalEffectiveSpeedMul;
+
+    if (g_state.bladeModeActive && g_cfg.compensateBladeSpeedInSlowMo &&
+        g_appliedWorldScale > 0.14f && g_appliedWorldScale < 0.99f) {
+        mul /= g_appliedWorldScale;
+    }
+    return mul;
+}
+
+// Keep Murasama Iai quick-draw timing isolated from extreme normal light-swing speed multipliers
+float GetIaiIsolatedSpeedMul() {
+    float mul = g_state.bladeModeActive
+        ? ClampFloat(g_cfg.bladeModeSpeedMul, 1.00f, 1.60f)
+        : 1.00f;
+    if (g_state.bladeModeActive && g_cfg.compensateBladeSpeedInSlowMo &&
         g_appliedWorldScale > 0.14f && g_appliedWorldScale < 0.99f) {
         mul /= g_appliedWorldScale;
     }
@@ -812,7 +841,7 @@ void __fastcall Hook_AnimTrackInstance_Update(AnimTrackInstance* self, float dt)
             bool isDraw = g_cfg.accelerateDraw && ContainsCI(name, "_prepare");
             if (isAttack || isDraw) {
                 float mul = GetEffectiveSpeedMul(bladeTrackType);
-                if (bladeTrackType == 2 && isAttack && HandleMurasamaIaiAnimUpdate(self, name, mul)) {
+                if (bladeTrackType == 2 && isAttack && HandleMurasamaIaiAnimUpdate(self, name, GetIaiIsolatedSpeedMul())) {
                     // Speed curve and radial shockwave handled by murasama_iai.h
                 } else {
                     if (!g_loggedFirstAnimHit) {
@@ -857,7 +886,7 @@ float __fastcall Hook_WMC_GetAttackDuration(void* wmc) {
         // Real melee swing proves player is in active gameplay, not in a menu (failsafe against missed Hide)
         if (g_state.uiMenuActive) SetUiMenuState(false, "WMC swing failsafe");
         dur = AdjustMurasamaIaiAttackDuration(wmc, btype, dur);
-        float mul = GetEffectiveSpeedMul(btype);
+        float mul = (btype == 2 && g_iaiSwingActive) ? GetIaiIsolatedSpeedMul() : GetEffectiveSpeedMul(btype);
         if (!g_loggedFirstWmcHit) {
             g_loggedFirstWmcHit = true;
             LogMsg("WMC timing hook active: blade=%d origDur=%.3fs -> %.3fs (mul=%.2fx)", btype, dur, dur / mul, mul);
@@ -874,7 +903,8 @@ float __fastcall Hook_WMC_GetNextSwingDelay(void* wmc) {
     }
     float dur = g_detourWmcNextDelay.Original<FnWmcGetFloat>()(wmc);
     if (btype != 0 && dur > 0.0f) {
-        return dur / GetEffectiveSpeedMul(btype);
+        float mul = (btype == 2 && g_iaiSwingActive) ? GetIaiIsolatedSpeedMul() : GetEffectiveSpeedMul(btype);
+        return dur / mul;
     }
     return dur;
 }
@@ -886,7 +916,8 @@ float __fastcall Hook_WMC_GetEventDuration(void* wmc) {
     }
     float dur = g_detourWmcEventDur.Original<FnWmcGetFloat>()(wmc);
     if (btype != 0 && dur > 0.0f) {
-        return dur / GetEffectiveSpeedMul(btype);
+        float mul = (btype == 2 && g_iaiSwingActive) ? GetIaiIsolatedSpeedMul() : GetEffectiveSpeedMul(btype);
+        return dur / mul;
     }
     return dur;
 }
@@ -896,7 +927,7 @@ void __fastcall Hook_WMC_SetupHitWindow(void* wmc, int attackType) {
     int btype = GetWmcLocalBladeType(wmc);
     OnMurasamaSetupHitWindow(wmc, btype, attackType);
     if (btype != 0) {
-        float mul = GetEffectiveSpeedMul(btype);
+        float mul = (btype == 2 && g_iaiSwingActive) ? GetIaiIsolatedSpeedMul() : GetEffectiveSpeedMul(btype);
         if (mul > 0.24f && std::fabs(mul - 1.0f) > 0.001f) {
             auto* base = reinterpret_cast<uint8_t*>(wmc);
             float& hitStart1 = *reinterpret_cast<float*>(base + 0x2A8);
@@ -915,7 +946,7 @@ using FnWmcHitSweep = uint8_t (__fastcall*)(void*, void*, void*, void*, int);
 uint8_t __fastcall Hook_WMC_ComputeHitSweepContacts(void* wmc, void* outContacts, void* weapon, void* hitCtx, int handIdx) {
     int btype = GetWmcLocalBladeType(wmc);
     if (btype != 0 && IsValidPtr(hitCtx)) {
-        float mul = GetEffectiveSpeedMul(btype);
+        float mul = (btype == 2 && g_iaiSwingActive) ? GetIaiIsolatedSpeedMul() : GetEffectiveSpeedMul(btype);
         if (mul > 0.24f && std::fabs(mul - 1.0f) > 0.001f) {
             auto* hc = reinterpret_cast<uint8_t*>(hitCtx);
             float& sTime = *reinterpret_cast<float*>(hc + 0x30);

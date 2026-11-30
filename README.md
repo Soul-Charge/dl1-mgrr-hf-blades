@@ -3,7 +3,7 @@
 > 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Latest Beta Release](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**
 
 > [!WARNING]
-> **公开测试版（Pre-release `v0.1.0-beta.1`）与系统兼容性声明**
+> **公开测试版（Pre-release `v0.1.1`）与系统兼容性声明**
 > - **测试版风险提示**：当前发布版本尚未经过大规模全面实测，**模组可能存在未知 Bug**。安装与游玩前**请先双击压缩包自带的 `Backup_Saves.bat` 一键自动备份游戏存档**（备份直接保存在脚本执行目录），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/issues) 反馈。
 > - **开发与测试环境**：**Windows 10（64 位）** + Steam 正版《消逝的光芒 1》最新版（`1.55`）；**Windows 11 尚未测试兼容性**。
 
@@ -22,7 +22,7 @@
 > 📖 **更详细的图文/分步排查说明与按键玩法请看 👉 [《小白保姆级安装、游玩与卸载教程》(docs/INSTALL.md)](docs/INSTALL.md)**
 
 1. **下载成品安装包（⚠️ 切勿点错按钮）**：
-   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.0-beta.1.zip`**（约 `9.13 MB`，内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、**一键存档备份脚本**与一键安装程序；若只需单独下载存档备份小工具也可下 `DL1-Save-Backup-Tool.zip`）。
+   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades-public/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.1.zip`**（约 `9.15 MB`，内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、一键存档备份、**可视化攻速/材料配置器**与一键安装程序）。
    - ❌ **不要**点击页面右上角绿色的 `<> Code -> Download ZIP`，也不要点 `Source code (zip)`（那是给开发者看的纯源代码，不含模组成品）。
 2. **完整解压并一键备份存档**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹；建议先双击运行文件夹中的 **`Backup_Saves.bat`**，脚本会自动扫描你的 Steam / 本地存档并直接备份在当前文件夹下的 `DL1_SaveBackup_<时间戳>\` 目录中。
 3. **双击一键安装**：双击运行解压文件夹中的 **`Install_Mod.bat`**：
@@ -30,6 +30,8 @@
    - 按 `Enter` 回车选择 **简体中文**（输入 `2` 回车为英文）；
    - **自动兼容两种玩家环境**：无论你是**未装任何管理器的纯净原版**（自动备份并直装 `DW\Data3.pak`），还是**已装 DLMM 模组管理器**（自动挂载 `mods\mods.ini` 与其他 Mod 共存），以及是否购买《信徒》DLC，安装器都会全自动处理并备份原版文件为 `*.backup-vanilla`。
    - 等待约 10～30 秒提示绿色 **「安装成功！」** 即可启动游戏！
+4. **随时自定义攻速、电池消耗与蓝图锻造材料（`v0.1.1` 新增）**：
+   - 双击解压目录中的 **`Configure_Mod.bat`** 即可弹出可视化图形窗口：一键修改**双刀常规攻速 / 刀刃模式攻速**（`0.50x–2.20x` 安全护栏，游戏运行中点击保存 `1.5 秒` 自动热生效！）、**技能免电池消耗（0 耗电）**，以及切换**蓝图锻造材料预设**（标准配方 / 无需塔希尔武器的通用配方 / 仅需 1 个金属零件的极简免肝配方 / 自由填数）。
 
 - **如何一键干净卸载**：完全退出游戏后，双击解压目录中的 **`Uninstall_Mod.bat`** 回车即可秒级还原所有原版文件，无需在 Steam 重新下载游戏。
 
@@ -40,7 +42,7 @@
 | ![高频村雨居合拔刀斩](docs/screenshots/04-murasama-iai-slash.jpg) | ![双刀独立模型预览](docs/screenshots/01-dual-blades-models.jpg) |
 | **高频刀 · 电青弯月刀光与电弧** | **高频村雨 · 熔岩赤红弯月刀光** |
 | ![高频刀电青刀光](docs/screenshots/02-hf-blade-slash-fx.jpg) | ![高频村雨赤红刀光](docs/screenshots/03-murasama-slash-fx.jpg) |
-| **X 键刀刃模式（红刃自发光 & 能量 HUD）** | **游戏内初始解锁 4 张专属蓝图** |
+| **`X` 键刀刃模式（红刃自发光 & 能量 HUD）** | **游戏内初始解锁 4 张专属蓝图** |
 | ![刀刃模式实机视角](docs/screenshots/05-blade-mode-hud.jpg) | ![专属锻造与同调蓝图](docs/screenshots/06-blueprints-panel.jpg) |
 
 ---

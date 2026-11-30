@@ -90,6 +90,60 @@ inline char g_iniPath[MAX_PATH] = "";
 inline char g_logPath[MAX_PATH] = "";
 inline CRITICAL_SECTION g_logCs;
 inline bool g_logInit = false;
+inline uint64_t g_lastIniMtime = 0;
+
+// Safety guardrails to guarantee hit-window & animation-event stability across framerates
+constexpr float kMinBaseSpeedMul = 0.50f;
+constexpr float kMaxBaseSpeedMul = 2.20f;
+constexpr float kMinBladeModeSpeedMul = 1.00f;
+constexpr float kMaxBladeModeSpeedMul = 2.50f;
+constexpr float kMaxTotalEffectiveSpeedMul = 3.00f;
+
+inline float ClampFloat(float v, float lo, float hi) {
+    if (!(v == v)) return lo; // NaN guard
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+inline int ClampInt(int v, int lo, int hi) {
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+inline uint64_t QueryIniMtime() {
+    if (!g_iniPath[0]) return 0;
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExA(g_iniPath, GetFileExInfoStandard, &fad)) return 0;
+    return (static_cast<uint64_t>(fad.ftLastWriteTime.dwHighDateTime) << 32) |
+           static_cast<uint64_t>(fad.ftLastWriteTime.dwLowDateTime);
+}
+
+inline void ClampConfig() {
+    g_cfg.hfBladeSpeedMul = ClampFloat(g_cfg.hfBladeSpeedMul, kMinBaseSpeedMul, kMaxBaseSpeedMul);
+    g_cfg.murasamaSpeedMul = ClampFloat(g_cfg.murasamaSpeedMul, kMinBaseSpeedMul, kMaxBaseSpeedMul);
+    g_cfg.hfBladeDamageMul = ClampFloat(g_cfg.hfBladeDamageMul, 0.10f, 10.0f);
+    g_cfg.murasamaDamageMul = ClampFloat(g_cfg.murasamaDamageMul, 0.10f, 10.0f);
+    if (g_cfg.hfBladeAbsorbedDmg < 0.0f || !(g_cfg.hfBladeAbsorbedDmg == g_cfg.hfBladeAbsorbedDmg)) g_cfg.hfBladeAbsorbedDmg = 0.0f;
+    if (g_cfg.murasamaAbsorbedDmg < 0.0f || !(g_cfg.murasamaAbsorbedDmg == g_cfg.murasamaAbsorbedDmg)) g_cfg.murasamaAbsorbedDmg = 0.0f;
+
+    g_cfg.muraQualityMulGreen    = ClampFloat(g_cfg.muraQualityMulGreen, 0.50f, 5.00f);
+    g_cfg.muraQualityMulBlue     = ClampFloat(g_cfg.muraQualityMulBlue, 0.50f, 5.00f);
+    g_cfg.muraQualityMulViolet   = ClampFloat(g_cfg.muraQualityMulViolet, 0.50f, 5.00f);
+    g_cfg.muraQualityMulOrange   = ClampFloat(g_cfg.muraQualityMulOrange, 0.50f, 5.00f);
+    g_cfg.muraQualityMulPlatinum = ClampFloat(g_cfg.muraQualityMulPlatinum, 0.50f, 5.00f);
+
+    g_cfg.bladeModeBatteryCost = ClampInt(g_cfg.bladeModeBatteryCost, 0, 99);
+    g_cfg.bladeModeDurationSec = ClampFloat(g_cfg.bladeModeDurationSec, 1.0f, 60.0f);
+    g_cfg.bladeModeSpeedMul    = ClampFloat(g_cfg.bladeModeSpeedMul, kMinBladeModeSpeedMul, kMaxBladeModeSpeedMul);
+    g_cfg.bladeModeDamageMul   = ClampFloat(g_cfg.bladeModeDamageMul, 0.50f, 10.0f);
+    g_cfg.bladeModeSlowMoScale = ClampFloat(g_cfg.bladeModeSlowMoScale, 0.20f, 1.00f);
+    g_cfg.bladeModeSfxVolume   = ClampFloat(g_cfg.bladeModeSfxVolume, 0.00f, 1.00f);
+
+    g_cfg.murasamaIaiBatteryCost     = ClampInt(g_cfg.murasamaIaiBatteryCost, 0, 99);
+    g_cfg.murasamaIaiRadius          = ClampFloat(g_cfg.murasamaIaiRadius, 1.0f, 15.0f);
+    g_cfg.murasamaIaiDamageMul       = ClampFloat(g_cfg.murasamaIaiDamageMul, 0.20f, 10.0f);
+    g_cfg.murasamaIaiForce           = ClampFloat(g_cfg.murasamaIaiForce, 0.0f, 500.0f);
+    g_cfg.murasamaIaiBurstSpeedMul   = ClampFloat(g_cfg.murasamaIaiBurstSpeedMul, 0.80f, 2.60f);
+    g_cfg.murasamaIaiZanshinSpeedMul = ClampFloat(g_cfg.murasamaIaiZanshinSpeedMul, 0.25f, 1.50f);
+}
 
 inline void LogInit(const char* gameDir) {
     InitializeCriticalSection(&g_logCs);
@@ -99,7 +153,7 @@ inline void LogInit(const char* gameDir) {
     std::snprintf(g_logPath, sizeof(g_logPath), "%s\\mods\\MGRR_HF_Blades\\mgrr_blades.log", gameDir);
     FILE* f = std::fopen(g_logPath, "w");
     if (f) {
-        std::fprintf(f, "=== MGRR HF Blades Native Plugin v1.4 ===\n");
+        std::fprintf(f, "=== MGRR HF Blades Native Plugin v1.5 (v0.1.1) ===\n");
         std::fclose(f);
     }
 }
@@ -139,6 +193,7 @@ inline int ReadIniInt(const char* sec, const char* key, int defVal) {
 }
 
 inline void SaveConfig() {
+    ClampConfig();
     FILE* f = std::fopen(g_iniPath, "w");
     if (!f) {
         LogMsg("SaveConfig failed: %s", g_iniPath);
@@ -239,6 +294,7 @@ inline void SaveConfig() {
         g_cfg.murasamaIaiZanshinSpeedMul
     );
     std::fclose(f);
+    g_lastIniMtime = QueryIniMtime();
     LogMsg("Config saved to %s", g_iniPath);
 }
 
@@ -292,11 +348,27 @@ inline void LoadConfig() {
     g_cfg.murasamaIaiBurstSpeedMul = ReadIniFloat("MurasamaIai", "BurstSpeedMul", 1.85f);
     g_cfg.murasamaIaiZanshinSpeedMul = ReadIniFloat("MurasamaIai", "ZanshinSpeedMul", 0.55f);
 
-    LogMsg("Config loaded: HF=%.2fx Mura=%.2fx Abs=(%.1f,%.1f) InfDur=%d NoSlot=%d TuningMenu=%d BM=(cost=%d dur=%.1fs dmg=%.2fx slow=%.2f)",
+    ClampConfig();
+    g_lastIniMtime = QueryIniMtime();
+
+    LogMsg("Config loaded: HF=%.2fx Mura=%.2fx Abs=(%.1f,%.1f) InfDur=%d NoSlot=%d TuningMenu=%d BM=(cost=%d dur=%.1fs spd=%.2fx dmg=%.2fx slow=%.2f) IaiCost=%d",
            g_cfg.hfBladeSpeedMul, g_cfg.murasamaSpeedMul,
            g_cfg.hfBladeAbsorbedDmg, g_cfg.murasamaAbsorbedDmg,
            g_cfg.infiniteDurability ? 1 : 0, g_cfg.disableUpgradeSlots ? 1 : 0,
            g_cfg.enableTuningMenu ? 1 : 0,
            g_cfg.bladeModeBatteryCost, g_cfg.bladeModeDurationSec,
-           g_cfg.bladeModeDamageMul, g_cfg.bladeModeSlowMoScale);
+           g_cfg.bladeModeSpeedMul, g_cfg.bladeModeDamageMul, g_cfg.bladeModeSlowMoScale,
+           g_cfg.murasamaIaiBatteryCost);
+}
+
+inline bool PollExternalIniReload() {
+    uint64_t cur = QueryIniMtime();
+    if (cur != 0 && g_lastIniMtime != 0 && cur != g_lastIniMtime) {
+        LoadConfig();
+        return true;
+    }
+    if (g_lastIniMtime == 0 && cur != 0) {
+        g_lastIniMtime = cur;
+    }
+    return false;
 }

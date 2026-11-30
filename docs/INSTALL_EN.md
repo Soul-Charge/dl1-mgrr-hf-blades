@@ -38,6 +38,7 @@ Extracted folder contents:
 ```text
 ├── Backup_Saves.bat         <-- Double-click: Back up your game saves into this folder
 ├── Install_Mod.bat          <-- Double-click: One-click automatic mod installer
+├── Configure_Mod.bat        <-- Double-click: Visual GUI to tweak Attack Speed, Battery Cost & Blueprint Recipes!
 ├── Uninstall_Mod.bat        <-- Double-click: One-click clean uninstall & vanilla restore
 ├── README_EN.txt            <-- Offline English guide
 ├── 安装说明_README.txt       <-- Offline Simplified Chinese guide
@@ -97,8 +98,13 @@ Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom devel
    - *Requirements*: Vanilla **"Power Attack"** melee skill unlocked + at least **10 Batteries** in inventory.
    - While holding **HF Murasama**, **Hold Left Mouse Button**: Sheathes the blade at your left hip in a ready stance surrounded by a 360° inward-converging crimson HF lightning aura.
    - **Release Left Mouse Button**: Spends 10 Batteries to execute a high-speed horizontal draw, firing 4 staggered 3D MGRR crimson slash waves and knocking down / slicing all enemies within a **6.0m 360° radius** (`2.20x` damage)!
-3. **Optional `F8` In-Game Live Tuning Panel (Off by Default)**
-   - To toggle slow-motion Blade Mode or tweak multipliers in-game, open `mods\MGRR_HF_Blades\mgrr_blades.ini` in Notepad, change `EnableTuningMenu=0` to `EnableTuningMenu=1`, save, and press **`F8`** in-game.
+3. **Visual Speed, Battery & Recipe Configurator — Double-Click `Configure_Mod.bat` (New in `v0.1.1`!)**
+   - Want faster normal swings, zero-battery unlimited Blade Mode, or already sold *Tahir's Weapon* on an old save?
+   - Double-click **`Configure_Mod.bat`** in your extracted mod folder to open a visual GUI window:
+     - **Attack Speeds**: One-click presets (`1.00x` / `1.25x` / `1.50x` / `1.85x`) or custom values (`0.50x–2.20x` safely clamped; **live hot-reloads in-game within 1.5s** without restarting!);
+     - **Skill Battery Costs**: Set Blade Mode or Murasama Iai cost to `0` for unlimited free activation (live hot-reloads in-game);
+     - **Blueprint Crafting Recipes**: Switch between **Standard**, **Easy (Any Melee Donor)**, **Free (1 Metal Part Only)**, or customize every material count (takes effect on next game launch while preserving your absorbed resonance damage);
+     - You can also toggle the **`F8` In-Game Live Tuning Panel** checkbox right inside the window.
 
 ---
 

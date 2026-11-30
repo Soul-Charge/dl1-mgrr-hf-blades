@@ -189,7 +189,7 @@ bool PointInRect(float px, float py, float x, float y, float w, float h) {
 constexpr float PANEL_X = 32.0f;
 constexpr float PANEL_Y = 36.0f;
 constexpr float PANEL_W = 600.0f;
-constexpr float PANEL_H = 516.0f;
+constexpr float PANEL_H = 594.0f;
 
 int g_confirmResetBlade = 0; // 0=none, 1=HF, 2=Murasama
 ULONGLONG g_confirmResetUntilMs = 0;
@@ -621,11 +621,14 @@ void BuildUI() {
         : "[RESET MURASAMA ABSORBED DMG]";
 
     MenuRow rows[] = {
-        {"BM SPEED MUL",        ROW_SLIDER_F, &g_cfg.bladeModeSpeedMul, nullptr, nullptr, 1.00f, 3.00f, 0.05f, "X", 0},
+        {"HF BLADE SPEED",      ROW_SLIDER_F, &g_cfg.hfBladeSpeedMul, nullptr, nullptr, 0.50f, 2.20f, 0.05f, "X", 0},
+        {"MURASAMA SPEED",      ROW_SLIDER_F, &g_cfg.murasamaSpeedMul, nullptr, nullptr, 0.50f, 2.20f, 0.05f, "X", 0},
+        {"BM SPEED MUL",        ROW_SLIDER_F, &g_cfg.bladeModeSpeedMul, nullptr, nullptr, 1.00f, 2.50f, 0.05f, "X", 0},
         {"HF BLADE DMG MUL",    ROW_SLIDER_F, &g_cfg.hfBladeDamageMul, nullptr, nullptr, 0.20f, 5.00f, 0.05f, "X", 0},
         {"MURASAMA DMG MUL",    ROW_SLIDER_F, &g_cfg.murasamaDamageMul, nullptr, nullptr, 0.20f, 5.00f, 0.05f, "X", 0},
         {"BM DURATION",         ROW_SLIDER_F, &g_cfg.bladeModeDurationSec, nullptr, nullptr, 2.0f, 30.0f, 1.0f, "S", 0},
         {"BM BATTERY COST",     ROW_SLIDER_I, nullptr, &g_cfg.bladeModeBatteryCost, nullptr, 0.0f, 30.0f, 1.0f, "", 0},
+        {"IAI BATTERY COST",    ROW_SLIDER_I, nullptr, &g_cfg.murasamaIaiBatteryCost, nullptr, 0.0f, 30.0f, 1.0f, "", 0},
         {"BM DAMAGE MUL",       ROW_SLIDER_F, &g_cfg.bladeModeDamageMul, nullptr, nullptr, 1.00f, 5.00f, 0.10f, "X", 0},
         {"BM SLOW-MO SCALE",    ROW_SLIDER_F, &g_cfg.bladeModeSlowMoScale, nullptr, nullptr, 0.25f, 1.00f, 0.05f, "X", 0},
         {"BM IGNORE ARMOR",     ROW_BOOL,     nullptr, nullptr, &g_cfg.bladeModeIgnoreArmor, 0, 1, 1, "", 0},
@@ -654,7 +657,7 @@ void BuildUI() {
     const float sliderW = 240.0f;
 
     for (int i = 0; i < rowCount; ++i) {
-        if (i == 12) {
+        if (i == 15) {
             PushQuad(PANEL_X + 12.0f, rowY + 2.0f, PANEL_W - 24.0f, 1.5f, 0.14f, 0.72f, 0.88f, 0.60f);
             rowY += 7.0f;
         }

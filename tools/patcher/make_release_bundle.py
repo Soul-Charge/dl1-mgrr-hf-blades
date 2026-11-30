@@ -312,20 +312,22 @@ def main() -> int:
     print("=== [3/4] Copying installer entrypoints and documentation ===")
     tpl_dir = os.path.join(HERE, "templates")
     shutil.copy2(os.path.join(tpl_dir, "Backup_Saves.bat"), os.path.join(stage_root, "Backup_Saves.bat"))
+    shutil.copy2(os.path.join(tpl_dir, "Configure_Mod.bat"), os.path.join(stage_root, "Configure_Mod.bat"))
     shutil.copy2(os.path.join(tpl_dir, "Install_Mod.bat"), os.path.join(stage_root, "Install_Mod.bat"))
     shutil.copy2(os.path.join(tpl_dir, "Uninstall_Mod.bat"), os.path.join(stage_root, "Uninstall_Mod.bat"))
     shutil.copy2(os.path.join(tpl_dir, "README_EN.txt"), os.path.join(stage_root, "README_EN.txt"))
     shutil.copy2(os.path.join(tpl_dir, "README_INSTALL.txt"), os.path.join(stage_root, "安装说明_README.txt"))
     shutil.copy2(os.path.join(REPO_ROOT, "LICENSE"), os.path.join(stage_root, "LICENSE.txt"))
     shutil.copy2(os.path.join(tpl_dir, "backup_saves.ps1"), os.path.join(inst_dir, "backup_saves.ps1"))
+    shutil.copy2(os.path.join(tpl_dir, "configure_mod.ps1"), os.path.join(inst_dir, "configure_mod.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "install.ps1"), os.path.join(inst_dir, "install.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "uninstall.ps1"), os.path.join(inst_dir, "uninstall.ps1"))
 
     # Verify encoding invariants
-    for bat in ("Backup_Saves.bat", "Install_Mod.bat", "Uninstall_Mod.bat"):
+    for bat in ("Backup_Saves.bat", "Configure_Mod.bat", "Install_Mod.bat", "Uninstall_Mod.bat"):
         b = open(os.path.join(stage_root, bat), "rb").read()
         assert not b.startswith(b"\xef\xbb\xbf") and all(c < 128 for c in b), f"ASCII invariant failed on {bat}"
-    for ps in ("backup_saves.ps1", "install.ps1", "uninstall.ps1"):
+    for ps in ("backup_saves.ps1", "configure_mod.ps1", "install.ps1", "uninstall.ps1"):
         b = open(os.path.join(inst_dir, ps), "rb").read(3)
         assert b == b"\xef\xbb\xbf", f"UTF-8 BOM invariant failed on {ps}"
 

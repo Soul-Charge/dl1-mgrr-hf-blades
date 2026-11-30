@@ -58,8 +58,12 @@ Step 3: Double-click [Install_Mod.bat]:
      crimson HF arc aura), then [RELEASE LMB] to spend 10 Batteries and unleash
      a high-speed horizontal slash with 4 staggered 3D crimson slash waves,
      knocking down and slicing enemies within a 6.0m radius (2.20x damage)!
-   - [Optional F8 Tuning Menu]: Disabled by default. To enable in-game live tuning,
-     open mods\MGRR_HF_Blades\mgrr_blades.ini and set EnableTuningMenu=1.
+   - [GUI Speed & Crafting Recipe Configurator]:
+     Double-click [Configure_Mod.bat] anytime to open a visual window where you
+     can easily adjust normal/Blade Mode swing speeds, set 0-battery free skills,
+     or switch blueprint recipes (e.g. "Any Melee Donor" or "1 Metal Part Free")!
+   - [Optional F8 Tuning Menu]: Enable via Configure_Mod.bat (or set
+     EnableTuningMenu=1 in mods\MGRR_HF_Blades\mgrr_blades.ini) to tweak in-game.
 
 ----------------------------------------------------------------------
 3. One-Click Clean Uninstallation
