@@ -29,13 +29,22 @@
        (weapons_PC ~3.2 GB takes a few seconds). Launch the game when done.
 
 [MULTIPLAYER / INVASION NOTES]
-  - Ensure your Dying Light folder has no other .pak script mods (modified
-    DW\Data3.pak) or third-party proxy DLLs before joining public VAC/BTZ
-    lobbies. The installer runs a read-only pre-flight check automatically.
-  - Supports Steam 1.55 across all regional depots / retail CDKeys.
-  - If your build lacks DW\DataJp.pak / DW\DataJp, the installer will
-    automatically skip common_meshes_PC.rpack to avoid startup CRC errors
+  - Start from a 100% clean vanilla Dying Light folder (no modified Data0..3.pak,
+    no other .rpack/.mp mods, and NO proxy/ReShade DLLs or .addon64/.asi plugins).
+    The installer automatically runs a comprehensive read-only cleanliness check.
+  - Supports Steam 1.55 across all regional depots / retail CDKeys (if Steam
+    updates the game or you run Verify Integrity, re-installing automatically
+    archives any outdated .backup-vanilla and refreshes from the new vanilla file).
+  - When DW\DataJp.pak / DW\DataJp is present, 3P/world meshes are also patched
+    (high-level human AI carrying wn_khopesh_a will visually hold the blade too,
+    with zero reach/damage change). Do NOT manually delete DW\DataJp while the
+    mod is installed -- run Uninstall_Mod.bat first to avoid startup CRC errors.
+  - If your build lacks DW\DataJp, common_meshes_PC.rpack is skipped automatically
     (1P viewmodel, materials & icons still work; ground/3P mesh stays vanilla).
+  - Anti-cheat boundary: Zero DLLs, zero PE edits, and zero engine MP CRC changes
+    (binary-verified). However, Valve VAC rules are closed-source server-delivered
+    modules, so modifying disk assets of a VAC-secured game always carries a small
+    theoretical non-zero risk. Never mix with DLL hooks or .pak script mods.
 
 [UNINSTALL / RESTORE VANILLA]
   Close the game and double-click Uninstall_Mod.bat to restore 100%

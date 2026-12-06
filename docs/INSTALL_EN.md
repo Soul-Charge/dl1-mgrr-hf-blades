@@ -4,7 +4,8 @@
 
 - **Game Version**: Steam Dying Light 1 (1.55, all regional depots & retail CDKeys supported)
 - **Multiplayer / Invasion (BTZ)**: Client-side cosmetic only — zero `.pak` edits and zero DLL injection
-- **Clean Environment**: Ensure your Dying Light directory has no modified `DW\Data3.pak` script mods or third-party proxy DLLs before entering public VAC/BTZ lobbies
+- **Clean Environment**: Start from a **100% clean vanilla** Dying Light folder (no modified `DW\Data0..3.pak`, no proxy/ReShade DLLs such as `dxgi.dll` / `avifil32.dll` / `winmm.dll`, no `.addon64`/`.asi` plugins, and no leftover `.rpack` edits from other weapon mods).
+- **`DW\DataJp` Retention**: When `DW\DataJp.pak` or `DW\DataJp` is present, 3P/world meshes are also patched; **do NOT manually delete `DW\DataJp` while the mod is installed** (run `Uninstall_Mod.bat` first), or the game will show a startup CRC error.
 
 ---
 

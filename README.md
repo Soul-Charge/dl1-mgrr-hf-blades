@@ -18,8 +18,9 @@
   - **零 `.pak` 修改**：不碰 `DW\Data3.pak`，无需 DLMM `mods.ini`，不触发 `engine_x64_rwdi.dll` 的联机 `data_crc` 校验隔离；
   - **零 DLL 注入**：不含 `avifil32.dll` 或任何内存 Hook；
   - **零动画 / 特效 / 音效修改**：`common_anims_PC.rpack`、地图 `*_PC.rpack` 与音频银行全原版；
-  - **`DW\DataJp` 自动守卫**：安装器自动检测 `DW\DataJp.pak` / `DW\DataJp`，缺失时自动跳过 `common_meshes_PC.rpack` 避免引擎启动报数据损坏（1P 手持高模、材质与图标仍完全生效）；
-  - **联机洁净度预检**：安装时只读检测游戏目录是否存在已修改的 `Data3.pak` 或第三方代理 DLL 并给出提示。
+  - **`DW\DataJp` 自动守卫**：安装器自动检测 `DW\DataJp.pak` / `DW\DataJp`，存在时安全替换 3P/世界模型（注：打补丁期间**切勿手动删除 `DW\DataJp`**，否则会触发启动校验弹窗；高生存者等级手持同款中式弯刀的人形 AI 也会连带显示新刀外观，不改攻距）；缺失时自动跳过 `common_meshes_PC.rpack`（1P 手持高模、材质与图标仍完全生效）；
+  - **全面联机洁净度预检与陈旧备份自刷新**：只读检测 `Data0~3.pak`、22 类常见代理/钩子 DLL（含 ReShade `dxgi.dll`、`winmm.dll`、`avifil32.dll` 等）、`*.addon64`/`*.asi`、`mods\*.pak`、`DW\out\` 与第三方 `.rpack` 备份残留；当 Steam 更新游戏或验证完整性后重装时，自动归档旧备份并从最新原版文件刷新 `.backup-vanilla`。
+  - **反作弊边界声明**：本分支零 DLL、零 PE 修改且已通过引擎二进制验证不触碰任何联机 CRC；但 Valve VAC 为闭源动态下发模块，修改受 VAC 保护游戏的静态磁盘资产在理论上仍保留无法离线证明绝对为零的极低边界风险，联机前请确保游戏目录无任何第三方注入残留。
 
 ---
 

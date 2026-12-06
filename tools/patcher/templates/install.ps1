@@ -162,27 +162,79 @@ Write-Host ""
 Write-Host (Msg "[2/4] 正在检测联机/入侵环境洁净度..." "[2/4] Checking multiplayer / Invasion (BTZ) environment cleanliness...") -ForegroundColor Cyan
 
 $mpWarnings = New-Object System.Collections.Generic.List[string]
-$data3Path = Join-Path $GameRoot "DW\Data3.pak"
-if (Test-Path -LiteralPath $data3Path) {
-    $d3Len = (Get-Item -LiteralPath $data3Path).Length
-    if ($d3Len -ne 132) {
-        $mpWarnings.Add((Msg "DW\Data3.pak 已被修改 ($d3Len B，原版空包为 132 B) —— 带脚本 mod 的 Data3.pak 会触发联机数据隔离，无法匹配公开入侵！" "DW\Data3.pak is modified ($d3Len B; vanilla empty pack is 132 B) -- script mods in Data3.pak disable public Invasion matchmaking!"))
+$vanillaPaks = @(
+    @{ Rel="DW\Data0.pak"; Len=19062892 },
+    @{ Rel="DW\Data1.pak"; Len=2276 },
+    @{ Rel="DW\Data2.pak"; Len=67836532 },
+    @{ Rel="DW\Data3.pak"; Len=132 }
+)
+foreach ($pk in $vanillaPaks) {
+    $pkPath = Join-Path $GameRoot $pk.Rel
+    if (Test-Path -LiteralPath $pkPath) {
+        $pkLen = (Get-Item -LiteralPath $pkPath).Length
+        if ($pkLen -ne $pk.Len) {
+            $mpWarnings.Add((Msg "$($pk.Rel) 已被修改 ($pkLen B，原版为 $($pk.Len) B) —— 修改 .pak 会触发引擎联机 CRC 隔离，无法正常匹配公开入侵！" "$($pk.Rel) is modified ($pkLen B; vanilla is $($pk.Len) B) -- modified .pak files fail engine MP CRC authentication!"))
+        }
     }
 }
-$proxyDlls = @("avifil32.dll", "dsound.dll", "msvfw32.dll", "msacm32.dll", "version.dll", "xinput1_3.dll")
+
+$proxyDlls = @(
+    "avifil32.dll", "dsound.dll", "msvfw32.dll", "msacm32.dll", "version.dll",
+    "xinput1_3.dll", "xinput1_4.dll", "xinput9_1_0.dll",
+    "dxgi.dll", "d3d11.dll", "d3d9.dll", "d3d12.dll", "opengl32.dll",
+    "dinput8.dll", "winmm.dll", "wininet.dll", "winhttp.dll",
+    "dbghelp.dll", "hid.dll", "dwmapi.dll", "iphlpapi.dll"
+)
 foreach ($dll in $proxyDlls) {
     if (Test-Path -LiteralPath (Join-Path $GameRoot $dll)) {
-        $mpWarnings.Add((Msg "游戏根目录存在第三方代理 DLL: $dll —— 请勿在开启 VAC 的公开联机/入侵房间中携带原生注入 DLL！" "Found third-party proxy DLL in game root: $dll -- Do NOT enter VAC-secured public MP/BTZ lobbies with injected DLLs!"))
+        $mpWarnings.Add((Msg "游戏根目录存在第三方代理/钩子 DLL: $dll (如原生插件或 ReShade) —— 严禁携带注入 DLL 进入开启 VAC 的公开联机/入侵房间！" "Found third-party proxy/hook DLL in game root: $dll (e.g. native plugin / ReShade) -- Do NOT enter VAC-secured public MP/BTZ lobbies with injected DLLs!"))
     }
 }
-if (Test-Path -LiteralPath (Join-Path $GameRoot "mods\mods.ini")) {
-    $mpWarnings.Add((Msg "检测到 mods\mods.ini (DLMM 脚本模组管理器) —— 请确保联机入侵前未挂载任何 .pak 脚本模组。" "Detected mods\mods.ini (DLMM) -- make sure no .pak script mods are mounted before joining Invasion."))
+
+$extraHooks = Get-ChildItem -LiteralPath $GameRoot -File -ErrorAction SilentlyContinue | Where-Object {
+    $_.Extension -in @(".addon64", ".addon32", ".asi") -or $_.Name -like "ReShade*.ini"
+}
+foreach ($eh in $extraHooks) {
+    $mpWarnings.Add((Msg "游戏根目录存在第三方渲染/插件文件: $($eh.Name) —— 进公开联机前请移出所有第三方插件！" "Found third-party plugin/shader config in game root: $($eh.Name) -- remove before joining VAC public lobbies!"))
+}
+
+$modsDirCheck = Join-Path $GameRoot "mods"
+if (Test-Path -LiteralPath (Join-Path $modsDirCheck "mods.ini")) {
+    $mpWarnings.Add((Msg "检测到 mods\mods.ini (DLMM 脚本模组管理器) —— 请确保公开联机/入侵前未挂载任何 .pak 脚本模组。" "Detected mods\mods.ini (DLMM) -- ensure no .pak script mods are mounted before joining Invasion."))
+}
+if (Test-Path -LiteralPath $modsDirCheck) {
+    $modPaks = Get-ChildItem -LiteralPath $modsDirCheck -Filter "*.pak" -File -ErrorAction SilentlyContinue
+    if ($modPaks -and $modPaks.Count -gt 0) {
+        $names = ($modPaks | Select-Object -ExpandProperty Name) -join ", "
+        $mpWarnings.Add((Msg "检测到 mods\ 目录下存在第三方脚本包 ($names) —— 请确认未通过加载器挂载进公开联机。" "Found .pak mod archive(s) under mods\ ($names) -- ensure they are not loaded in public MP."))
+    }
+}
+
+$dwOutDir = Join-Path $GameRoot "DW\out"
+if (Test-Path -LiteralPath $dwOutDir) {
+    $outOverrides = Get-ChildItem -LiteralPath $dwOutDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+        -not ($_.Name -eq "check" -and $_.Length -eq 0)
+    }
+    if ($outOverrides -and $outOverrides.Count -gt 0) {
+        $mpWarnings.Add((Msg "检测到 DW\out\ 下存在 $($outOverrides.Count) 个本地覆写文件 —— 可能影响联机一致性。" "Detected $($outOverrides.Count) unpacked override file(s) under DW\out\ -- may affect MP consistency."))
+    }
+}
+
+$dwDataDir = Join-Path $GameRoot "DW\Data"
+if (Test-Path -LiteralPath $dwDataDir) {
+    $foreignBks = Get-ChildItem -LiteralPath $dwDataDir -File -ErrorAction SilentlyContinue | Where-Object {
+        ($_.Name -match '\.backup-' -or $_.Name -match '\.bak') -and ($_.Name -notmatch '\.backup-vanilla(\.stale-|$)')
+    }
+    if ($foreignBks -and $foreignBks.Count -gt 0) {
+        $bNames = (($foreignBks | Select-Object -First 3 -ExpandProperty Name) -join ", ")
+        $mpWarnings.Add((Msg "检测到 DW\Data\ 下存在其他模组留下的备份 ($bNames 等) —— 若资源包已被其他模型/特效 mod 修改过，建议先在 Steam 验证完整性恢复纯原版后再装本模组，以免污染 .backup-vanilla。" "Found backup files from other mods in DW\Data\ ($bNames, etc.) -- if archives were modified by other mods, run Steam Verify Integrity first so .backup-vanilla stays 100% clean."))
+    }
 }
 
 if ($mpWarnings.Count -eq 0) {
-    Write-Host (Msg "  [OK] 未发现修改过的 Data3.pak 或第三方注入 DLL，联机环境洁净。" "  [OK] No modified Data3.pak or third-party proxy DLLs detected.") -ForegroundColor Green
+    Write-Host (Msg "  [OK] 未发现修改过的 Data0~3.pak、第三方代理 DLL 或外挂插件，联机环境洁净。" "  [OK] No modified Data0..3.pak, proxy DLLs, or addon plugins detected.") -ForegroundColor Green
 } else {
-    Write-Host (Msg "  [提醒] 检测到以下可能影响公开联机/VAC 的已有模组残留（本安装器不会自动删除你的其他文件）：" "  [WARNING] Detected pre-existing mod files that may affect public MP/VAC (this installer will NOT delete them):") -ForegroundColor Yellow
+    Write-Host (Msg "  [提醒] 检测到以下可能影响公开联机/VAC 或纯净备份的已有模组残留（本安装器不会自动删除你的其他文件）：" "  [WARNING] Detected pre-existing mod files that may affect public MP/VAC or clean backups (this installer will NOT delete them):") -ForegroundColor Yellow
     foreach ($w in $mpWarnings) {
         Write-Host ("    - " + $w) -ForegroundColor Yellow
     }
@@ -192,6 +244,7 @@ if ($mpWarnings.Count -eq 0) {
 $hasDataJp = (Test-Path -LiteralPath (Join-Path $GameRoot "DW\DataJp.pak")) -or (Test-Path -LiteralPath (Join-Path $GameRoot "DW\DataJp"))
 if ($hasDataJp) {
     Write-Host (Msg "  [OK] 已检测到 DW\DataJp，支持安全替换第三人称/掉落世界模型 (common_meshes_PC.rpack)。" "  [OK] DW\DataJp detected -- safe to patch 3P/world mesh (common_meshes_PC.rpack).") -ForegroundColor Green
+    Write-Host (Msg "       (重要：打上补丁后请勿手动删除 DW\DataJp.pak 或 DW\DataJp 目录，否则下次启动游戏会触发数据校验弹窗；如需移除请先运行 Uninstall_Mod.bat)" "       (Important: Do NOT manually delete DW\DataJp.pak or DW\DataJp while this mod is installed, or the game will show a startup CRC error; run Uninstall_Mod.bat first.)") -ForegroundColor Gray
 } else {
     Write-Host (Msg "  [提示] 未检测到 DW\DataJp.pak / DW\DataJp：为防止游戏启动报数据损坏，将自动跳过 common_meshes_PC.rpack（仅第一人称手持模型、材质与图标生效，地面掉落模型保持原版）。" "  [INFO] DW\DataJp.pak / DW\DataJp not found: automatically skipping common_meshes_PC.rpack to prevent startup CRC block (1P viewmodel, materials & icons will still work; ground/3P mesh stays vanilla).") -ForegroundColor DarkYellow
 }
@@ -280,15 +333,9 @@ foreach ($item in $patchItems) {
 
     $canProceed = $false
     if ($chk.Code -eq 1) {
-        if (-not (Test-Path -LiteralPath $bkFile)) {
-            [System.IO.File]::Copy($tFile, $bkFile, $false)
-            $canProceed = $true
-        } else {
-            $bkChk = Invoke-PatcherSafe @("check", $pFile, $bkFile)
-            if ($bkChk.Code -eq 1) {
-                $canProceed = $true
-            }
-        }
+        # Target is clean vanilla: hf_blades_patcher.exe apply will atomically create .backup-vanilla
+        # (or archive any outdated .backup-vanilla after a Steam update / Verify Integrity and refresh it!)
+        $canProceed = $true
     } elseif ($chk.Code -eq 2 -and (Test-Path -LiteralPath $bkFile)) {
         $bkChk = Invoke-PatcherSafe @("check", $pFile, $bkFile)
         if ($bkChk.Code -eq 1) {
@@ -309,11 +356,19 @@ foreach ($item in $patchItems) {
         if (-not (Test-Path -LiteralPath $workDir)) {
             New-Item -ItemType Directory -Force -Path $workDir | Out-Null
         }
+        if (-not (Test-Path -LiteralPath $bkFile) -and $chk.Code -eq 1) {
+            [System.IO.File]::Copy($tFile, $bkFile, $false)
+        }
         $stageOut = Join-Path $workDir ((Split-Path $tFile -Leaf) + ".patched")
-        $res = Invoke-PatcherSafe @("build", $pFile, $bkFile, $stageOut)
-        if ($res.Code -eq 0) {
-            [System.IO.File]::Copy($stageOut, $tFile, $true)
-            [System.IO.File]::WriteAllBytes($stageOut, @())
+        try {
+            $res = Invoke-PatcherSafe @("build", $pFile, $bkFile, $stageOut)
+            if ($res.Code -eq 0) {
+                [System.IO.File]::Copy($stageOut, $tFile, $true)
+            }
+        } finally {
+            if (Test-Path -LiteralPath $stageOut) {
+                Remove-Item -LiteralPath $stageOut -Force -ErrorAction SilentlyContinue
+            }
         }
     }
 

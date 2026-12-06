@@ -4,7 +4,8 @@
 
 - **游戏版本**：Steam 正版《消逝的光芒 1》(Dying Light 1.55，全区服 / 第三方 CDK 均自动兼容)
 - **联机模式**：适用于公开合作联机与「我是僵尸 / 入侵模式 (Be the Zombie)」
-- **前提要求**：你的游戏目录需为干净原版（无其他修改 `DW\Data3.pak` 的脚本 mod，无第三方代理 DLL）
+- **前提要求**：安装前请确保游戏目录处于 **100% 纯净原版**状态（无修改过的 `DW\Data0~3.pak`，无 ReShade `dxgi.dll`、`avifil32.dll`、`winmm.dll` 等代理 DLL 或 `.addon64`/`.asi` 插件，也无其他武器模型 `.rpack` 模组残留）。
+- **`DW\DataJp` 注意事项**：当存在 `DW\DataJp.pak` 或 `DW\DataJp` 目录时，安装器会一并替换第三人称/掉落模型；**装有模组期间切勿手动删除 `DW\DataJp`**（若需清理请先运行 `Uninstall_Mod.bat`），否则下次启动会弹出数据校验提示。
 
 ---
 

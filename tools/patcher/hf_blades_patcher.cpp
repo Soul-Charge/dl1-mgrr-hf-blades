@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -154,6 +155,8 @@ std::string hex_short(const uint8_t h[32]) {
 }
 
 // ==================== File & Zlib Helpers ====================
+bool compute_full_sha256(const std::wstring& path, uint8_t outSha[32]);
+
 bool file_exists_w(const std::wstring& path) {
     DWORD attr = GetFileAttributesW(path.c_str());
     return (attr != INVALID_FILE_ATTRIBUTES) && !(attr & FILE_ATTRIBUTE_DIRECTORY);
@@ -195,6 +198,55 @@ bool compute_fast_sig(const std::wstring& path, uint64_t expectedSize, uint8_t o
     std::fclose(f);
     sha256_final(ctx, outSig);
     return true;
+}
+
+bool compute_sampled_fingerprint(const std::wstring& path, uint64_t& outSz, uint8_t outDigest[32]) {
+    if (!get_file_size_w(path, outSz)) return false;
+    if (outSz <= (256ull << 20)) {
+        return compute_full_sha256(path, outDigest);
+    }
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return false;
+    Sha256Ctx ctx;
+    sha256_init(ctx);
+    sha256_update(ctx, &outSz, sizeof(outSz));
+    const size_t kChunk = 65536;
+    std::vector<uint8_t> buf(kChunk);
+    // Hash first 512 KB (covers entire RP6 header/entry/logical/name tables) + 16 evenly spaced 64 KB slices + tail 64 KB
+    size_t initLen = static_cast<size_t>(outSz < 524288ull ? outSz : 524288ull);
+    size_t rem = initLen;
+    while (rem > 0) {
+        size_t n = rem < kChunk ? rem : kChunk;
+        if (std::fread(buf.data(), 1, n, f) != n) { std::fclose(f); return false; }
+        sha256_update(ctx, buf.data(), n);
+        rem -= n;
+    }
+    for (int i = 1; i <= 16; ++i) {
+        uint64_t off = ((outSz - kChunk) * uint64_t(i)) / 17ull;
+        if (_fseeki64(f, int64_t(off), SEEK_SET) != 0 || std::fread(buf.data(), 1, kChunk, f) != kChunk) {
+            std::fclose(f);
+            return false;
+        }
+        sha256_update(ctx, buf.data(), kChunk);
+    }
+    if (_fseeki64(f, int64_t(outSz - kChunk), SEEK_SET) != 0 || std::fread(buf.data(), 1, kChunk, f) != kChunk) {
+        std::fclose(f);
+        return false;
+    }
+    sha256_update(ctx, buf.data(), kChunk);
+    std::fclose(f);
+    sha256_final(ctx, outDigest);
+    return true;
+}
+
+std::wstring make_timestamp_suffix_w() {
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    wchar_t buf[32];
+    std::swprintf(buf, 32, L"%04u%02u%02u-%02u%02u%02u",
+                  unsigned(st.wYear), unsigned(st.wMonth), unsigned(st.wDay),
+                  unsigned(st.wHour), unsigned(st.wMinute), unsigned(st.wSecond));
+    return std::wstring(buf);
 }
 
 bool atomic_replace_with_retry(const std::wstring& src, const std::wstring& dst) {
@@ -2050,22 +2102,47 @@ int cmd_apply(const std::wstring& patchPath, const std::wstring& targetPath) {
     }
 
     std::wstring backupPath = targetPath + L".backup-vanilla";
-    if (file_exists_w(backupPath)) {
+    if (curState == STATE_READY_VANILLA) {
+        uint64_t targetSz = 0;
+        uint8_t targetFp[32];
+        if (!compute_sampled_fingerprint(targetPath, targetSz, targetFp)) {
+            std::printf("[ERR] Cannot read target archive for backup verification.\n");
+            return 3;
+        }
+        bool needFreshBackup = true;
+        if (file_exists_w(backupPath)) {
+            uint64_t bkSz = 0;
+            uint8_t bkFp[32];
+            TargetState bkState = inspect_target_state(lp, backupPath);
+            if (bkState == STATE_READY_VANILLA &&
+                compute_sampled_fingerprint(backupPath, bkSz, bkFp) &&
+                bkSz == targetSz &&
+                std::memcmp(bkFp, targetFp, 32) == 0) {
+                needFreshBackup = false;
+            } else {
+                std::wstring stalePath = backupPath + L".stale-" + make_timestamp_suffix_w();
+                if (!atomic_replace_with_retry(backupPath, stalePath)) {
+                    std::printf("[ERR] Failed to archive stale .backup-vanilla before refreshing.\n");
+                    return 3;
+                }
+                std::printf("[INFO] Archived outdated .backup-vanilla -> refreshed from current vanilla archive.\n");
+            }
+        }
+        if (needFreshBackup) {
+            if (!copy_file_verified(targetPath, backupPath, targetSz)) {
+                std::printf("[ERR] Failed to create .backup-vanilla backup (check disk space / permissions).\n");
+                return 3;
+            }
+        }
+    } else if (file_exists_w(backupPath)) {
         TargetState bkState = inspect_target_state(lp, backupPath);
         if (bkState != STATE_READY_VANILLA) {
             std::printf("[ERR] Existing .backup-vanilla is not a clean compatible container (state=%d).\n", int(bkState));
             return 20;
         }
     } else {
-        if (curState != STATE_READY_VANILLA) {
-            std::printf("[ERR] Target archive cannot be patched without a clean .backup-vanilla (state=%d).\n", int(curState));
-            return 20;
-        }
-        uint64_t targetSz = 0;
-        if (!get_file_size_w(targetPath, targetSz) || !copy_file_verified(targetPath, backupPath, targetSz)) {
-            std::printf("[ERR] Failed to create .backup-vanilla backup (check disk space / permissions).\n");
-            return 3;
-        }
+        std::printf("[ERR] Target archive cannot be patched without a clean .backup-vanilla (state=%d).\n", int(curState));
+        return 20;
     }
 
     std::wstring tmpOut = targetPath + L".tmp-hf-patch";
