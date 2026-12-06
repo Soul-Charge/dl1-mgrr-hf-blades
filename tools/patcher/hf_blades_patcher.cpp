@@ -19,6 +19,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
@@ -502,6 +503,20 @@ struct AnimMergeSpec {
     std::vector<AddedAnimTrackSpec> added_tracks;
 };
 
+struct ReplacedPartSpec {
+    uint8_t replace_flag = 0;
+    uint8_t expected_type_id = 0;
+    uint32_t raw_len = 0;
+    std::vector<uint8_t> z_data;
+    uint8_t target_sha256[32]{};
+    std::vector<std::array<uint8_t, 32>> alt_sha256s;
+};
+
+struct ReplacedLogicalSpec {
+    std::string name;
+    std::vector<ReplacedPartSpec> parts;
+};
+
 struct Rp6PatchSpec {
     bool has_fx = false;
     std::string fx_sentinel;
@@ -509,6 +524,7 @@ struct Rp6PatchSpec {
 
     std::vector<AnimMergeSpec> anim_merges;
     std::vector<AddedLogicalSpec> added_logicals;
+    std::vector<ReplacedLogicalSpec> replaced_logicals;
 };
 
 struct AbdmOpSpec {
@@ -519,6 +535,7 @@ struct AbdmOpSpec {
 
 struct AbdmPatchSpec {
     std::vector<AbdmOpSpec> ops;
+    std::vector<uint32_t> stale_mat_hashes;
 };
 
 bool parse_rp6_patch_spec(BufReader& br, Rp6PatchSpec& out) {
@@ -596,6 +613,35 @@ bool parse_rp6_patch_spec(BufReader& br, Rp6PatchSpec& out) {
             if (!br.read_vec(ls.parts[p].z_data, zLen)) return false;
         }
     }
+    if (br.pos < br.len) {
+        uint32_t repCnt = 0;
+        if (!br.read_pod(repCnt) || repCnt > 4096) return false;
+        out.replaced_logicals.resize(repCnt);
+        for (uint32_t i = 0; i < repCnt; ++i) {
+            ReplacedLogicalSpec& rl = out.replaced_logicals[i];
+            uint32_t pCnt = 0;
+            if (!br.read_u16_str(rl.name)) return false;
+            if (!br.read_pod(pCnt) || pCnt > 64) return false;
+            rl.parts.resize(pCnt);
+            for (uint32_t p = 0; p < pCnt; ++p) {
+                ReplacedPartSpec& ps = rl.parts[p];
+                if (!br.read_pod(ps.replace_flag)) return false;
+                if (ps.replace_flag != 0) {
+                    uint32_t zLen = 0;
+                    uint8_t altCnt = 0;
+                    if (!br.read_pod(ps.expected_type_id)) return false;
+                    if (!br.read_pod(ps.raw_len) || !br.read_pod(zLen)) return false;
+                    if (!br.read_vec(ps.z_data, zLen)) return false;
+                    if (!br.read_bytes(ps.target_sha256, 32)) return false;
+                    if (!br.read_pod(altCnt)) return false;
+                    ps.alt_sha256s.resize(altCnt);
+                    for (uint8_t a = 0; a < altCnt; ++a) {
+                        if (!br.read_bytes(ps.alt_sha256s[a].data(), 32)) return false;
+                    }
+                }
+            }
+        }
+    }
     return br.pos == br.len;
 }
 
@@ -604,6 +650,14 @@ bool parse_abdm_patch_spec(BufReader& br, AbdmPatchSpec& out) {
     std::vector<uint8_t> zBuf, rawBuf;
     if (!br.read_pod(rawLen) || !br.read_pod(zLen)) return false;
     if (!br.read_vec(zBuf, zLen)) return false;
+    if (br.pos < br.len) {
+        uint32_t staleCnt = 0;
+        if (!br.read_pod(staleCnt) || staleCnt > 4096) return false;
+        out.stale_mat_hashes.resize(staleCnt);
+        for (uint32_t i = 0; i < staleCnt; ++i) {
+            if (!br.read_pod(out.stale_mat_hashes[i])) return false;
+        }
+    }
     if (br.pos != br.len) return false;
     if (!zlib_inflate_exact(zBuf.data(), zBuf.size(), rawBuf, rawLen)) return false;
 
@@ -984,6 +1038,15 @@ void serialize_compiled_animscript(ParsedAnimScript& script, std::vector<uint8_t
 }
 
 // ==================== RP6L State Inspection & Dynamic Rewrite ====================
+bool contains_ascii(const std::vector<uint8_t>& buf, const char* needle) {
+    size_t nlen = std::strlen(needle);
+    if (nlen == 0 || buf.size() < nlen) return false;
+    const uint8_t* first = buf.data();
+    const uint8_t* last = buf.data() + buf.size();
+    const uint8_t* nd = reinterpret_cast<const uint8_t*>(needle);
+    return std::search(first, last, nd, nd + nlen) != last;
+}
+
 TargetState inspect_rp6_state(const std::wstring& targetPath, const PatchFileHeaderV2& hdr, const Rp6PatchSpec& spec) {
     if (!file_exists_w(targetPath)) return STATE_MISSING;
     uint64_t fileSz = 0;
@@ -1010,7 +1073,19 @@ TargetState inspect_rp6_state(const std::wstring& targetPath, const PatchFileHea
     bool anyUpgrade = false;
     std::unordered_map<uint32_t, std::vector<uint8_t>> secCache;
 
-    // 1. Check added logicals
+    // 1. Check added logicals (+ stale opposite-blade mgr_hf_* logicals)
+    if (!spec.added_logicals.empty() || !spec.replaced_logicals.empty()) {
+        std::unordered_set<std::string> expectedAdded;
+        expectedAdded.reserve(spec.added_logicals.size());
+        for (const auto& add : spec.added_logicals) expectedAdded.insert(add.name);
+        for (const auto& kv : rp.name_to_logical) {
+            if (kv.first.size() >= 7 && std::memcmp(kv.first.data(), "mgr_hf_", 7) == 0 &&
+                !expectedAdded.count(kv.first)) {
+                anyUpgrade = true;
+                break;
+            }
+        }
+    }
     if (!spec.added_logicals.empty()) {
         size_t presentCnt = 0;
         bool allMatch = true;
@@ -1138,6 +1213,71 @@ TargetState inspect_rp6_state(const std::wstring& targetPath, const PatchFileHea
             if (ok) anyPatched = true;
             else anyUpgrade = true;
         } else {
+            anyUpgrade = true;
+        }
+    }
+
+    // 4. Check replaced logicals (zero-shift cosmetic replacement & blade switching)
+    if (!spec.replaced_logicals.empty()) {
+        size_t totalRepParts = 0;
+        size_t matchedTarget = 0;
+        size_t matchedVanilla = 0;
+        bool otherMod = false;
+        for (const auto& rl : spec.replaced_logicals) {
+            auto it = rp.name_to_logical.find(rl.name);
+            if (it == rp.name_to_logical.end()) {
+                std::fclose(f);
+                return STATE_INCOMPATIBLE;
+            }
+            const Rp6LogicalHeader& lh = rp.logicals[it->second];
+            uint32_t pCnt = lh.bitfields & 0xFFu;
+            if (pCnt != rl.parts.size() || uint64_t(lh.first_resource) + pCnt > rp.entries.size()) {
+                std::fclose(f);
+                return STATE_INCOMPATIBLE;
+            }
+            for (uint32_t p = 0; p < pCnt; ++p) {
+                const ReplacedPartSpec& ps = rl.parts[p];
+                if (ps.replace_flag == 0) continue;
+                ++totalRepParts;
+                uint32_t ei = lh.first_resource + p;
+                const Rp6EntryHeader& e = rp.entries[ei];
+                uint32_t si = e.bitfields & 0xFFu;
+                if (si >= rp.types.size() || (rp.types[si].bitfields & 0xFFu) != ps.expected_type_id) {
+                    std::fclose(f);
+                    return STATE_INCOMPATIBLE;
+                }
+                std::vector<uint8_t> partData;
+                if (!read_rp6_part_cached(f, rp, ei, secCache, partData)) {
+                    std::fclose(f);
+                    return STATE_INCOMPATIBLE;
+                }
+                uint8_t gotSha[32];
+                sha256_buffer(partData.data(), partData.size(), gotSha);
+                if (std::memcmp(gotSha, ps.target_sha256, 32) == 0) {
+                    ++matchedTarget;
+                } else {
+                    bool isAlt = false;
+                    for (const auto& altSha : ps.alt_sha256s) {
+                        if (std::memcmp(gotSha, altSha.data(), 32) == 0) {
+                            isAlt = true;
+                            break;
+                        }
+                    }
+                    if (!isAlt && ps.expected_type_id == 0x10u && contains_ascii(partData, "mgr_hf_")) {
+                        isAlt = true;
+                    }
+                    if (isAlt) otherMod = true;
+                    else ++matchedVanilla;
+                }
+            }
+        }
+        if (otherMod) {
+            anyUpgrade = true;
+        } else if (totalRepParts > 0 && matchedTarget == totalRepParts) {
+            anyPatched = true;
+        } else if (totalRepParts > 0 && matchedVanilla == totalRepParts) {
+            anyClean = true;
+        } else if (totalRepParts > 0) {
             anyUpgrade = true;
         }
     }
@@ -1283,6 +1423,28 @@ bool apply_rp6_dynamic(FILE* fi, uint64_t fileSz, const Rp6PatchSpec& spec, OutW
         serialize_compiled_animscript(parsed, newD0, newD1);
         replacements[p0Ei] = std::move(newD0);
         replacements[p1Ei] = std::move(newD1);
+    }
+
+    // 2.5. Prepare direct logical part replacements (zero-shift copy-on-write)
+    for (const auto& rl : spec.replaced_logicals) {
+        auto it = rp.name_to_logical.find(rl.name);
+        if (it == rp.name_to_logical.end()) return false;
+        const Rp6LogicalHeader& lh = rp.logicals[it->second];
+        uint32_t pCnt = lh.bitfields & 0xFFu;
+        if (pCnt != rl.parts.size() || uint64_t(lh.first_resource) + pCnt > origEntryCount) return false;
+        for (uint32_t p = 0; p < pCnt; ++p) {
+            const ReplacedPartSpec& ps = rl.parts[p];
+            if (ps.replace_flag == 0) continue;
+            uint32_t ei = lh.first_resource + p;
+            uint32_t si = rp.entries[ei].bitfields & 0xFFu;
+            if (si >= rp.types.size() || (rp.types[si].bitfields & 0xFFu) != ps.expected_type_id) return false;
+            std::vector<uint8_t> rawPart;
+            if (!zlib_inflate_exact(ps.z_data.data(), ps.z_data.size(), rawPart, ps.raw_len)) return false;
+            uint8_t gotSha[32];
+            sha256_buffer(rawPart.data(), rawPart.size(), gotSha);
+            if (std::memcmp(gotSha, ps.target_sha256, 32) != 0) return false;
+            replacements[ei] = std::move(rawPart);
+        }
     }
 
     // Release cached section payloads before large section processing
@@ -1654,6 +1816,14 @@ TargetState inspect_abdm_state(const std::wstring& targetPath, const PatchFileHe
     matByHash.reserve(info.mat_count);
     for (const auto& m : mats) matByHash[m.hash] = m;
 
+    bool hasStale = false;
+    for (uint32_t sh : spec.stale_mat_hashes) {
+        if (matByHash.find(sh) != matByHash.end()) {
+            hasStale = true;
+            break;
+        }
+    }
+
     size_t matTotal = 0, matPresent = 0;
     bool allBytesMatch = true;
     for (const auto& op : spec.ops) {
@@ -1677,6 +1847,7 @@ TargetState inspect_abdm_state(const std::wstring& targetPath, const PatchFileHe
     }
     std::fclose(f);
 
+    if (hasStale) return STATE_NEEDS_UPGRADE;
     if (matPresent == 0) return STATE_READY_VANILLA;
     if (matPresent == matTotal && allBytesMatch) return STATE_ALREADY_PATCHED;
     return STATE_NEEDS_UPGRADE;

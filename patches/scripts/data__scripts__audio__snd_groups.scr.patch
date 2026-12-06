@@ -1,6 +1,0 @@
---- a/data/scripts/audio/snd_groups.scr
-+++ b/data/scripts/audio/snd_groups.scr
-@@ -1,2 +1,2 @@
- !include("hdr_snd_groups.scr")
--
-+!include("mgrr_snd_groups.scr")

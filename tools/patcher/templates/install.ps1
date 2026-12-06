@@ -1,7 +1,7 @@
 ﻿param(
     [string]$GameRoot = "",
-    [ValidateSet("", "cn", "en")]
-    [string]$Lang = "",
+    [ValidateSet("", "blade", "murasama")]
+    [string]$Blade = "",
     [ValidateSet("", "cn", "en")]
     [string]$UiLang = "",
     [switch]$NonInteractive
@@ -21,9 +21,9 @@ function Msg([string]$cn, [string]$en) {
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键安装程序 (v0.1.2)" "  DL1 x MGRR HF Blades One-Click Installer (v0.1.2)") -ForegroundColor Cyan
-Write-Host (Msg "  开发与实测环境: Windows 10 (64位) | 全区服/第三方 CDK 自动兼容" "  Tested on Windows 10 (64-bit) | All Steam Depots & Retail CDKs Supported") -ForegroundColor Yellow
-Write-Host (Msg "  提示: Windows 11 未测试兼容性，安装前建议先运行 Backup_Saves.bat 备份存档" "  Notice: Win11 untested. Please run Backup_Saves.bat to back up saves first!") -ForegroundColor Yellow
+Write-Host (Msg "  DL1 x MGRR 中式弯刀纯外观替换 (联机/入侵可用版 v0.1.0)" "  DL1 x MGRR Chinese Khopesh Cosmetic Replacer (MP/BTZ Edition v0.1.0)") -ForegroundColor Cyan
+Write-Host (Msg "  仅替换原版中式弯刀模型/贴图/图标，隐藏蓝图管线绑带" "  Replaces vanilla Chinese Khopesh mesh/textures/icons; hides pipe/tape attachments") -ForegroundColor Yellow
+Write-Host (Msg "  零 .pak 脚本修改 | 零 DLL 注入 | 随时重跑本脚本无损换刀" "  Zero .pak edits | Zero DLL injection | Re-run anytime to switch blades") -ForegroundColor Yellow
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -35,8 +35,7 @@ if (Get-Process -Name "DyingLightGame" -ErrorAction SilentlyContinue) {
 
 $installerDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $patcherExe   = Join-Path $installerDir "hf_blades_patcher.exe"
-$patchesDir   = Join-Path $installerDir "patches"
-$filesDir     = Join-Path $installerDir "files"
+$patchesRoot  = Join-Path $installerDir "patches"
 
 if (-not (Test-Path -LiteralPath $patcherExe)) {
     Write-Host (Msg "[错误] 缺少补丁程序: $patcherExe" "[ERROR] Missing patcher executable: $patcherExe") -ForegroundColor Red
@@ -47,8 +46,8 @@ if (-not (Test-Path -LiteralPath $patcherExe)) {
 function Test-ValidDyingLightDir([string]$dir) {
     if ([string]::IsNullOrWhiteSpace($dir)) { return $false }
     $exe = Join-Path $dir "DyingLightGame.exe"
-    $rp  = Join-Path $dir "DW\Data\common_meshes_PC.rpack"
-    return ((Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $rp))
+    $wp  = Join-Path $dir "DW\Data\weapons_PC.rpack"
+    return ((Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $wp))
 }
 
 function Find-DyingLightRoot {
@@ -153,52 +152,89 @@ if ([string]::IsNullOrWhiteSpace($GameRoot)) {
 $GameRoot = $GameRoot.Trim('"').Trim()
 if (-not (Test-ValidDyingLightDir $GameRoot)) {
     Write-Host (Msg "[错误] 无效的游戏目录: $GameRoot" "[ERROR] Invalid Dying Light directory: $GameRoot") -ForegroundColor Red
-    Write-Host (Msg "该目录下未找到 DyingLightGame.exe 或 DW\Data\common_meshes_PC.rpack。" "Could not find DyingLightGame.exe or DW\Data\common_meshes_PC.rpack in that folder.") -ForegroundColor Yellow
+    Write-Host (Msg "该目录下未找到 DyingLightGame.exe 或 DW\Data\weapons_PC.rpack。" "Could not find DyingLightGame.exe or DW\Data\weapons_PC.rpack in that folder.") -ForegroundColor Yellow
     exit 1
 }
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 
-# 2. Choose in-game text localization
-if ([string]::IsNullOrWhiteSpace($Lang)) {
-    if ($NonInteractive) {
-        if ($isEn) { $Lang = "en" } else { $Lang = "cn" }
-    } else {
-        Write-Host ""
-        if ($isEn) {
-            Write-Host "Select in-game weapon & blueprint text language:" -ForegroundColor Cyan
-            Write-Host "  [1] English (Default, press Enter)"
-            Write-Host "  [2] Simplified Chinese (zh-CN)"
-            $lAns = Read-Host "Select [1/2]"
-            if ($lAns -eq "2") { $Lang = "cn" } else { $Lang = "en" }
-        } else {
-            Write-Host "请选择模组武器与蓝图的显示语言:" -ForegroundColor Cyan
-            Write-Host "  [1] 简体中文 (默认，直接按 Enter)"
-            Write-Host "  [2] English"
-            $lAns = Read-Host "请输入序号 [1/2]"
-            if ($lAns -eq "2") { $Lang = "en" } else { $Lang = "cn" }
-        }
+# 2. Multiplayer / VAC environment pre-flight check (read-only)
+Write-Host ""
+Write-Host (Msg "[2/4] 正在检测联机/入侵环境洁净度..." "[2/4] Checking multiplayer / Invasion (BTZ) environment cleanliness...") -ForegroundColor Cyan
+
+$mpWarnings = New-Object System.Collections.Generic.List[string]
+$data3Path = Join-Path $GameRoot "DW\Data3.pak"
+if (Test-Path -LiteralPath $data3Path) {
+    $d3Len = (Get-Item -LiteralPath $data3Path).Length
+    if ($d3Len -ne 132) {
+        $mpWarnings.Add((Msg "DW\Data3.pak 已被修改 ($d3Len B，原版空包为 132 B) —— 带脚本 mod 的 Data3.pak 会触发联机数据隔离，无法匹配公开入侵！" "DW\Data3.pak is modified ($d3Len B; vanilla empty pack is 132 B) -- script mods in Data3.pak disable public Invasion matchmaking!"))
     }
 }
-if ($isEn) {
-    Write-Host ("      Selected language: " + $(if ($Lang -eq "en") { "English" } else { "Simplified Chinese (zh-CN)" })) -ForegroundColor Gray
-} else {
-    Write-Host ("      已选择语言: " + $(if ($Lang -eq "en") { "English" } else { "简体中文" })) -ForegroundColor Gray
+$proxyDlls = @("avifil32.dll", "dsound.dll", "msvfw32.dll", "msacm32.dll", "version.dll", "xinput1_3.dll")
+foreach ($dll in $proxyDlls) {
+    if (Test-Path -LiteralPath (Join-Path $GameRoot $dll)) {
+        $mpWarnings.Add((Msg "游戏根目录存在第三方代理 DLL: $dll —— 请勿在开启 VAC 的公开联机/入侵房间中携带原生注入 DLL！" "Found third-party proxy DLL in game root: $dll -- Do NOT enter VAC-secured public MP/BTZ lobbies with injected DLLs!"))
+    }
 }
+if (Test-Path -LiteralPath (Join-Path $GameRoot "mods\mods.ini")) {
+    $mpWarnings.Add((Msg "检测到 mods\mods.ini (DLMM 脚本模组管理器) —— 请确保联机入侵前未挂载任何 .pak 脚本模组。" "Detected mods\mods.ini (DLMM) -- make sure no .pak script mods are mounted before joining Invasion."))
+}
+
+if ($mpWarnings.Count -eq 0) {
+    Write-Host (Msg "  [OK] 未发现修改过的 Data3.pak 或第三方注入 DLL，联机环境洁净。" "  [OK] No modified Data3.pak or third-party proxy DLLs detected.") -ForegroundColor Green
+} else {
+    Write-Host (Msg "  [提醒] 检测到以下可能影响公开联机/VAC 的已有模组残留（本安装器不会自动删除你的其他文件）：" "  [WARNING] Detected pre-existing mod files that may affect public MP/VAC (this installer will NOT delete them):") -ForegroundColor Yellow
+    foreach ($w in $mpWarnings) {
+        Write-Host ("    - " + $w) -ForegroundColor Yellow
+    }
+}
+
+# Check DW\DataJp.pak or DW\DataJp\ (controls engine common_meshes_PC.rpack startup CRC bypass)
+$hasDataJp = (Test-Path -LiteralPath (Join-Path $GameRoot "DW\DataJp.pak")) -or (Test-Path -LiteralPath (Join-Path $GameRoot "DW\DataJp"))
+if ($hasDataJp) {
+    Write-Host (Msg "  [OK] 已检测到 DW\DataJp，支持安全替换第三人称/掉落世界模型 (common_meshes_PC.rpack)。" "  [OK] DW\DataJp detected -- safe to patch 3P/world mesh (common_meshes_PC.rpack).") -ForegroundColor Green
+} else {
+    Write-Host (Msg "  [提示] 未检测到 DW\DataJp.pak / DW\DataJp：为防止游戏启动报数据损坏，将自动跳过 common_meshes_PC.rpack（仅第一人称手持模型、材质与图标生效，地面掉落模型保持原版）。" "  [INFO] DW\DataJp.pak / DW\DataJp not found: automatically skipping common_meshes_PC.rpack to prevent startup CRC block (1P viewmodel, materials & icons will still work; ground/3P mesh stays vanilla).") -ForegroundColor DarkYellow
+}
+
+# 3. Choose which blade replaces the Chinese Khopesh (wn_khopesh_a)
+if ([string]::IsNullOrWhiteSpace($Blade)) {
+    if ($NonInteractive) {
+        $Blade = "blade"
+    } else {
+        Write-Host ""
+        Write-Host (Msg "[3/4] 请选择要用来替换【原版中式弯刀】的武器外观：" "[3/4] Choose which blade replaces the vanilla [Chinese Khopesh]:") -ForegroundColor Cyan
+        Write-Host (Msg "  [1] 高频刀 (HF Blade · 雷电同款战术暗钢) [默认，直接按 Enter]" "  [1] HF Blade (Raiden's dark tactical steel) [Default, press Enter]") -ForegroundColor White
+        Write-Host (Msg "  [2] 高频村雨 (HF Murasama · 山姆同款猩红锻钢微自发光)" "  [2] HF Murasama (Sam's anodized crimson glowing steel)") -ForegroundColor White
+        Write-Host (Msg "      (提示：今后随时双击 Install_Mod.bat 可在两把刀之间无损切换)" "      (Tip: Re-run Install_Mod.bat anytime to switch blades losslessly)") -ForegroundColor Gray
+        $bAns = Read-Host (Msg "请输入序号 [1/2]" "Select [1/2]")
+        if ($bAns -eq "2") { $Blade = "murasama" } else { $Blade = "blade" }
+    }
+}
+
+$variantDirName = if ($Blade -eq "murasama") { "hf_murasama" } else { "hf_blade" }
+$bladeLabel = if ($Blade -eq "murasama") {
+    Msg "高频村雨 (HF Murasama)" "HF Murasama"
+} else {
+    Msg "高频刀 (HF Blade)" "HF Blade"
+}
+$patchesDir = Join-Path $patchesRoot $variantDirName
+if (-not (Test-Path -LiteralPath $patchesDir)) {
+    Write-Host (Msg "[错误] 缺少补丁目录: $patchesDir" "[ERROR] Missing patch directory: $patchesDir") -ForegroundColor Red
+    exit 1
+}
+
+Write-Host (Msg "      已选择替换外观: $bladeLabel -> 覆盖原版中式弯刀 (wn_khopesh_a)" "      Selected replacement: $bladeLabel -> vanilla Chinese Khopesh (wn_khopesh_a)") -ForegroundColor Green
 Write-Host ""
 
-# 3. Patch 8 container archives
-Write-Host (Msg "[2/4] 正在注入双刀模型、贴图、发光材质、动画与多地图刀光特效..." "[2/4] Injecting blade meshes, textures, materials, animations & map FX...") -ForegroundColor Cyan
-Write-Host (Msg "      (首次安装会自动备份原版文件为 *.backup-vanilla，weapons_PC 约 3.2GB 需数秒，请勿关闭窗口)" "      (First run backs up vanilla files as *.backup-vanilla; weapons_PC ~3.2GB takes a few seconds)") -ForegroundColor Gray
+# 4. Patch up to 4 cosmetic containers
+Write-Host (Msg "[4/4] 正在无损注入中式弯刀替换模型、贴图、材质与预览图标..." "[4/4] Patching Chinese Khopesh meshes, textures, materials & preview icons...") -ForegroundColor Cyan
+Write-Host (Msg "      (首次安装会自动备份原版文件为 *.backup-vanilla；weapons_PC 约 3.2GB 需数秒，请勿关闭窗口)" "      (First run backs up vanilla files as *.backup-vanilla; weapons_PC ~3.2GB takes a few seconds)") -ForegroundColor Gray
 
 $patchItems = @(
-    @{ Patch="common_meshes_PC.rpack.hfbp";   Rel="DW\Data\common_meshes_PC.rpack";    Optional=$false; DescCn="世界模型与全局刀光贴图";     DescEn="World meshes & global FX textures" },
-    @{ Patch="weapons_PC.rpack.hfbp";         Rel="DW\Data\weapons_PC.rpack";          Optional=$false; DescCn="第一人称高模与双刀专属贴图"; DescEn="1P HQ meshes & custom blade textures" },
-    @{ Patch="optimized_dx11.mp.hfbp";        Rel="DW\Data\optimized_dx11.mp";         Optional=$false; DescCn="战术暗钢与村雨红刃自发光材质"; DescEn="Dark steel & Murasama emissive materials" },
-    @{ Patch="menu_shop_items_PC.rpack.hfbp"; Rel="DW\Data\menu_shop_items_PC.rpack";  Optional=$false; DescCn="背包与商店 256x256 武器预览图"; DescEn="256x256 inventory/shop preview icons" },
-    @{ Patch="common_anims_PC.rpack.hfbp";    Rel="DW\Data\common_anims_PC.rpack";     Optional=$false; DescCn="独立挥砍与村雨居合拔刀斩动画"; DescEn="Custom swings & Murasama Iai animations" },
-    @{ Patch="slums_PC.rpack.hfbp";           Rel="DW\Data\slums_PC.rpack";            Optional=$false; DescCn="贫民窟地图刀光与拔刀斩特效"; DescEn="Slums blade trails & Iai slash FX" },
-    @{ Patch="old_town_PC.rpack.hfbp";        Rel="DW\Data\old_town_PC.rpack";         Optional=$false; DescCn="老城区地图刀光与拔刀斩特效"; DescEn="Old Town blade trails & Iai slash FX" },
-    @{ Patch="wasteland_PC.rpack.hfbp";       Rel="DW_DLC17\Data\wasteland_PC.rpack";  Optional=$true;  DescCn="信徒乡村地图刀光与拔刀斩特效"; DescEn="The Following Countryside FX" }
+    @{ Patch="common_meshes_PC.rpack.hfbp";   Rel="DW\Data\common_meshes_PC.rpack";    SkipNoJp=$true;  DescCn="第三人称/掉落中式弯刀模型";     DescEn="3P / world Khopesh mesh" },
+    @{ Patch="weapons_PC.rpack.hfbp";         Rel="DW\Data\weapons_PC.rpack";          SkipNoJp=$false; DescCn="第一人称高模+去管线绑带+专属贴图"; DescEn="1P HQ mesh + hide attachments + textures" },
+    @{ Patch="optimized_dx11.mp.hfbp";        Rel="DW\Data\optimized_dx11.mp";         SkipNoJp=$false; DescCn="对应高光/自发光材质定义";         DescEn="Blade specular / emissive materials" },
+    @{ Patch="menu_shop_items_PC.rpack.hfbp"; Rel="DW\Data\menu_shop_items_PC.rpack";  SkipNoJp=$false; DescCn="背包与商店中式弯刀预览图标";      DescEn="Inventory & shop Khopesh preview icons" }
 )
 
 $idx = 0
@@ -219,21 +255,21 @@ function Invoke-PatcherSafe([string[]]$argList) {
 
 foreach ($item in $patchItems) {
     $idx++
-    $pFile = Join-Path $patchesDir $item.Patch
-    $tFile = Join-Path $GameRoot $item.Rel
+    $pFile  = Join-Path $patchesDir $item.Patch
+    $tFile  = Join-Path $GameRoot $item.Rel
     $bkFile = $tFile + ".backup-vanilla"
-    $desc = if ($isEn) { $item.DescEn } else { $item.DescCn }
+    $desc   = if ($isEn) { $item.DescEn } else { $item.DescCn }
     Write-Host ("  [{0}/{1}] {2} ({3}) ..." -f $idx, $total, $item.Rel, $desc) -NoNewline
 
+    if ($item.SkipNoJp -and (-not $hasDataJp)) {
+        Write-Host (Msg " [跳过: 未检测到 DW\DataJp]" " [SKIP: DW\DataJp not present]") -ForegroundColor DarkYellow
+        continue
+    }
+
     if (-not (Test-Path -LiteralPath $tFile)) {
-        if ($item.Optional) {
-            Write-Host (Msg " [跳过: 未检测到《信徒》DLC]" " [SKIP: The Following DLC not installed]") -ForegroundColor DarkYellow
-            continue
-        } else {
-            Write-Host (Msg " [失败]" " [FAILED]") -ForegroundColor Red
-            Write-Host (Msg "[错误] 找不到必需的游戏文件: $tFile" "[ERROR] Missing required game archive: $tFile") -ForegroundColor Red
-            exit 2
-        }
+        Write-Host (Msg " [失败]" " [FAILED]") -ForegroundColor Red
+        Write-Host (Msg "[错误] 找不到必需的游戏文件: $tFile" "[ERROR] Missing required game archive: $tFile") -ForegroundColor Red
+        exit 2
     }
 
     $chk = Invoke-PatcherSafe @("check", $pFile, $tFile)
@@ -261,13 +297,9 @@ foreach ($item in $patchItems) {
     }
 
     if (-not $canProceed) {
-        if ($item.Optional) {
-            Write-Host (Msg " [跳过: 可选地图包校验异常，不影响本体与双刀核心功能]" " [SKIP: Optional DLC archive check failed; base game & blades unaffected]") -ForegroundColor DarkYellow
-            continue
-        }
         Write-Host (Msg " [容器结构校验失败]" " [Archive structure check failed]") -ForegroundColor Red
         Write-Host ""
-        Write-Host (Msg "[安装安全中止] $($item.Rel) 文件已损坏或缺少干净的原版备份！" "[ABORTED SAFELY] $($item.Rel) is corrupted or missing a clean vanilla backup!") -ForegroundColor Red
+        Write-Host (Msg "[安装安全中止] $($item.Rel) 已被其他模组修改或缺少干净的原版备份！" "[ABORTED SAFELY] $($item.Rel) was modified by another mod or lacks a clean vanilla backup!") -ForegroundColor Red
         Write-Host (Msg "解决方法: 打开 Steam -> 右键《Dying Light》-> 属性 -> 已安装文件 -> 点击【验证游戏文件的完整性】，待修复完成后重新运行本安装程序即可。" "Solution: In Steam -> right-click Dying Light -> Properties -> Installed Files -> click [Verify integrity of game files], then run Install_Mod.bat again.") -ForegroundColor Yellow
         exit 20
     }
@@ -287,8 +319,6 @@ foreach ($item in $patchItems) {
 
     if ($res.Code -eq 0) {
         Write-Host (" " + $res.Text) -ForegroundColor Green
-    } elseif ($item.Optional) {
-        Write-Host (Msg " [跳过: 可选地图包注入异常，不影响本体游玩]" " [SKIP: Optional DLC archive patch failed; base game unaffected]") -ForegroundColor DarkYellow
     } else {
         Write-Host ((Msg " [失败: 退出码 " " [FAILED: exit code ") + $res.Code + "]") -ForegroundColor Red
         Write-Host $res.Text -ForegroundColor Red
@@ -296,157 +326,13 @@ foreach ($item in $patchItems) {
     }
 }
 
-# 4. Deploy audio bank, WAVs, and native plugin DLL
-Write-Host ""
-Write-Host (Msg "[3/4] 正在部署独立音频银行、刀刃模式/拔刀斩音效与原生插件..." "[3/4] Deploying custom audio bank, sound effects & native x64 plugin...") -ForegroundColor Cyan
-
-$modsDir = Join-Path $GameRoot "mods"
-$modSubDir = Join-Path $modsDir "MGRR_HF_Blades"
-if (-not (Test-Path -LiteralPath $modSubDir)) {
-    New-Item -ItemType Directory -Force -Path $modSubDir | Out-Null
-}
-
-$wavList = @(
-    "blade_mode_enter.wav",
-    "blade_mode_exit.wav",
-    "murasama_iai_charge.wav",
-    "murasama_iai_slash.wav"
-)
-foreach ($w in $wavList) {
-    Copy-Item -LiteralPath (Join-Path $filesDir $w) -Destination (Join-Path $modSubDir $w) -Force
-}
-Write-Host (Msg "  [OK] 已安装 4 个专属音效 WAV -> mods\MGRR_HF_Blades\" "  [OK] Installed 4 custom WAV sound effects -> mods\MGRR_HF_Blades\") -ForegroundColor Green
-
-$csbDst = Join-Path $GameRoot "DW\Data\mgrr_hf_blades.csb"
-Copy-Item -LiteralPath (Join-Path $filesDir "mgrr_hf_blades.csb") -Destination $csbDst -Force
-Write-Host (Msg "  [OK] 已安装挥砍音频银行 -> DW\Data\mgrr_hf_blades.csb" "  [OK] Installed swing audio bank -> DW\Data\mgrr_hf_blades.csb") -ForegroundColor Green
-
-function Get-Sha256Hex([string]$filePath) {
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    $fs = [System.IO.File]::OpenRead($filePath)
-    try {
-        $bytes = $sha.ComputeHash($fs)
-        return [System.BitConverter]::ToString($bytes).Replace("-", "")
-    } finally {
-        $fs.Dispose()
-        $sha.Dispose()
-    }
-}
-
-$dllSrc = Join-Path $filesDir "avifil32.dll"
-$dllDst = Join-Path $GameRoot "avifil32.dll"
-if (Test-Path -LiteralPath $dllDst) {
-    $srcHash = Get-Sha256Hex $dllSrc
-    $dstHash = Get-Sha256Hex $dllDst
-    if ($srcHash -ne $dstHash) {
-        $dllBk = Join-Path $GameRoot "avifil32.dll.backup-before-hf"
-        if (-not (Test-Path -LiteralPath $dllBk)) {
-            Copy-Item -LiteralPath $dllDst -Destination $dllBk -Force
-        }
-    }
-}
-Copy-Item -LiteralPath $dllSrc -Destination $dllDst -Force
-Write-Host (Msg "  [OK] 已安装原生插件 -> avifil32.dll (保留已有 mgrr_blades.ini 配置不覆盖)" "  [OK] Installed native plugin -> avifil32.dll (existing mgrr_blades.ini preserved)") -ForegroundColor Green
-
-# 5. Mount script & localization paks (DLMM or Vanilla Data3.pak)
-Write-Host ""
-Write-Host (Msg "[4/4] 正在配置脚本与本地化包加载器..." "[4/4] Configuring script & localization pak loader...") -ForegroundColor Cyan
-
-$dlmmIni = Join-Path $modsDir "mods.ini"
-$mountMode = "Data3"
-
-if (Test-Path -LiteralPath $dlmmIni) {
-    $mountMode = "DLMM"
-    $textPakName = "MGRR_HF_Blades_text_$Lang.pak"
-    Copy-Item -LiteralPath (Join-Path $filesDir "MGRR_HF_Blades.pak") -Destination (Join-Path $modSubDir "MGRR_HF_Blades.pak") -Force
-    Copy-Item -LiteralPath (Join-Path $filesDir $textPakName)        -Destination (Join-Path $modSubDir $textPakName)        -Force
-
-    $iniBk = Join-Path $modSubDir "mods.ini.backup-before-hf"
-    if (-not (Test-Path -LiteralPath $iniBk)) {
-        Copy-Item -LiteralPath $dlmmIni -Destination $iniBk -Force
-    }
-
-    $lineMain = "Data3.pak = mods\MGRR_HF_Blades\MGRR_HF_Blades.pak"
-    $lineText = "Data3.pak = mods\MGRR_HF_Blades\$textPakName"
-
-    $rawLines = [System.IO.File]::ReadAllLines($dlmmIni, [System.Text.Encoding]::UTF8)
-    $outLines = New-Object System.Collections.Generic.List[string]
-    $hasHeader = $false
-    foreach ($l in $rawLines) {
-        if ($l.Trim() -eq "[PakMounts]") { $hasHeader = $true }
-        if ($l -notmatch 'MGRR_HF_Blades\.pak' -and $l -notmatch 'MGRR_HF_Blades_text_') {
-            $outLines.Add($l)
-        }
-    }
-    while ($outLines.Count -gt 0 -and $outLines[$outLines.Count - 1].Trim() -eq "") {
-        $outLines.RemoveAt($outLines.Count - 1)
-    }
-    if (-not $hasHeader) {
-        $outLines.Add("[PakMounts]")
-    }
-    $outLines.Add($lineMain)
-    $outLines.Add($lineText)
-    $outLines.Add("")
-    [System.IO.File]::WriteAllLines($dlmmIni, $outLines, (New-Object System.Text.UTF8Encoding($false)))
-
-    Write-Host (Msg "  [OK] 检测到 DLMM (mods\mods.ini)，已自动采用多模组兼容挂载模式！" "  [OK] Detected DLMM (mods\mods.ini) - mounted in multi-mod compatible mode!") -ForegroundColor Green
-    Write-Host "       -> $lineMain" -ForegroundColor Gray
-    Write-Host "       -> $lineText" -ForegroundColor Gray
-} else {
-    $mountMode = "Data3"
-    $data3Dst = Join-Path $GameRoot "DW\Data3.pak"
-    $data3Bk  = Join-Path $GameRoot "DW\Data3.pak.backup-vanilla"
-    $mergedSrc = Join-Path $filesDir "Data3_$Lang.pak"
-
-    if (-not (Test-Path -LiteralPath $data3Bk) -and (Test-Path -LiteralPath $data3Dst)) {
-        $curLen = (Get-Item -LiteralPath $data3Dst).Length
-        if ($curLen -gt 4096 -and (-not $NonInteractive)) {
-            Write-Host (Msg "  [注意] 检测到 DW\Data3.pak 体积为 $curLen 字节，可能已装有其他覆盖 Data3.pak 的模组。" "  [NOTICE] DW\Data3.pak is $curLen bytes and may contain another Data3.pak mod.") -ForegroundColor Yellow
-            $cAns = Read-Host (Msg "  是否先将其备份为 Data3.pak.backup-vanilla 并继续安装？(直接回车继续 / 输入 N 取消)" "  Back it up as Data3.pak.backup-vanilla and continue? (Press Enter to continue / N to cancel)")
-            if ($cAns -match '^[Nn]') {
-                Write-Host (Msg "已取消 Data3.pak 覆盖。如需多模组共存，建议先安装 Dying Light Mod Manager (DLMM) 后再运行安装。" "Cancelled. To use multiple pak mods together, install Dying Light Mod Manager (DLMM) first.") -ForegroundColor Yellow
-                exit 0
-            }
-        }
-        Copy-Item -LiteralPath $data3Dst -Destination $data3Bk -Force
-    }
-    Copy-Item -LiteralPath $mergedSrc -Destination $data3Dst -Force
-    Write-Host (Msg "  [OK] 未安装 DLMM，已自动采用纯净原版直装模式 -> DW\Data3.pak (已备份原文件)" "  [OK] No DLMM found - installed standalone package -> DW\Data3.pak (vanilla backed up)") -ForegroundColor Green
-}
-
-$manifestPath = Join-Path $modSubDir "install_manifest.json"
-$manifestJson = "{`n  `"version`": `"0.1.2`",`n  `"mode`": `"$mountMode`",`n  `"lang`": `"$Lang`",`n  `"installed_at`": `"$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`"`n}`n"
-[System.IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
-
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host (Msg "  安装成功！现在可以直接启动《消逝的光芒》体验模组了！" "  Installation Complete! You can now launch Dying Light and play!") -ForegroundColor Green
+Write-Host (Msg "  安装完成！当前中式弯刀外观已替换为: $bladeLabel" "  Installation Complete! Chinese Khopesh replaced with: $bladeLabel") -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green
-if ($isEn) {
-    Write-Host "  [How to Obtain the Blades In-Game]" -ForegroundColor Cyan
-    Write-Host "  Press [I] -> open the [Blueprints] tab (4 blueprints unlocked automatically):"
-    Write-Host "  1. HF Blade (Orange)          : Craft directly from common materials"
-    Write-Host "  2. HF Murasama (Platinum)     : Craft using [Tahir's Weapon] + materials"
-    Write-Host "  3. HF Blade - Resonance       : Any melee weapon + 5 Batteries -> 1:1 damage imprint"
-    Write-Host "  4. HF Murasama - Resonance    : Any melee weapon + 5 Batteries -> up to 1.60x quality bonus"
-    Write-Host ""
-    Write-Host "  [Key Controls & Configurator]" -ForegroundColor Cyan
-    Write-Host "  - Press [X]                   : Spend 10 Batteries for 10s [Blade Mode] (speed + armor pierce)"
-    Write-Host "  - Hold LMB (with HF Murasama) : Charge sheathed stance, release LMB for [Iai Quick-Draw Slash]!"
-    Write-Host "  - Run Configure_Mod.bat       : Adjust crafting material counts, donor sword & F8 Speed Panel"
-    Write-Host "  - To uninstall cleanly        : Close game and run Uninstall_Mod.bat."
-} else {
-    Write-Host "  【游戏内如何获取两把刀】" -ForegroundColor Cyan
-    Write-Host "  进入游戏按 I 打开【蓝图】页面，初始已自动解锁 4 张蓝图:"
-    Write-Host "  1. 高频刀 (橙色)         : 消耗电池/电子元件/电线/金属零件/剃须刀片直接锻造"
-    Write-Host "  2. 高频村雨 (白金)       : 以【塔希尔的武器】为底材 + 材料锻造"
-    Write-Host "  3. 高频刀·共振同调       : 消耗任意近战武器 + 5节电池，1:1 继承该武器面板伤害"
-    Write-Host "  4. 高频村雨·共振同调     : 消耗任意近战武器 + 5节电池，继承伤害并获最高 1.60x 品质加成"
-    Write-Host ""
-    Write-Host "  【核心操作按键与配置工具】" -ForegroundColor Cyan
-    Write-Host "  - 按 [X] 键              : 消耗 10 节电池开启 10 秒【刀刃模式】(加速+无视护甲真伤+增伤)"
-    Write-Host "  - 手持村雨长按鼠标左键   : 收刀入鞘蓄力，松开左键消耗 10 节电池释放【居合拔刀斩】！"
-    Write-Host "  - 双击 Configure_Mod.bat : 图形化修改制作材料数量、切换底材剑及开启游戏内 F8 攻速面板"
-    Write-Host "  - 如需卸载还原原版       : 关闭游戏后双击本文件夹下的 Uninstall_Mod.bat 即可。"
-}
+Write-Host (Msg "  生效范围 : 所有原版中式弯刀 (含金色/橙色/蓝图附魔版本)，原版蓝图管线绑带已隐藏，元素火焰/电击粒子特效正常保留" "  Scope    : All vanilla Chinese Khopesh variants (incl. Gold/Orange & blueprints); pipe/tape attachments hidden while elemental VFX stay intact") -ForegroundColor White
+Write-Host (Msg "  联机说明 : 未修改任何 .pak 与 DLL；仅替换客户端外观，其他玩家仍看到原版中式弯刀" "  Online   : Zero .pak / DLL changes; client-side cosmetic only (other players still see vanilla Khopesh)") -ForegroundColor White
+Write-Host (Msg "  切换武器 : 随时重新双击 Install_Mod.bat 即可在【高频刀】与【高频村雨】之间无损切换" "  Switch   : Re-run Install_Mod.bat anytime to switch between HF Blade and HF Murasama") -ForegroundColor White
+Write-Host (Msg "  还原原版 : 双击 Uninstall_Mod.bat 即可从 *.backup-vanilla 100% 字节无损还原" "  Restore  : Run Uninstall_Mod.bat to restore 100% byte-identical vanilla files") -ForegroundColor White
+Write-Host ""
 exit 0
