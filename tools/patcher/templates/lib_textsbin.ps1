@@ -38,6 +38,305 @@ if (-not ("System.IO.Compression.ZipFile" -as [type])) {
     throw "lib_textsbin.ps1: cannot load System.IO.Compression.FileSystem (ZipFile type missing)."
 }
 
+# ------------------------------ 内联 C# 文本表编解码器 ------------------------------
+# 性能：20,098 条 / 1.2 MB 的 common_texts_all.bin 在纯 PowerShell 循环下，
+# 解析 + 重序列化 + 逐字节比对合计需 180 s+（曾实测卡死）。这里把三个热点
+# （二进制解析 / 序列化 / 字节比对）迁到内联 C#，实测降到亚秒级。
+#
+# 兼容性约束：
+#   * 仅在类型尚未加载时编译：-not ('HfBladesTextsBinCodec' -as [type])，
+#     重复 dot-source 不会重复编译。
+#   * C# 源码限定在 C# 5 语法（Windows PowerShell 5.1 的 Add-Type 走 CodeDom，
+#     最高 C# 5）：不使用表达式体成员 / 字符串内插 / out var / ?. 等新语法。
+#   * 零外部依赖，只用 BCL：System、System.IO、System.Text、
+#     System.Collections.Specialized（System.Collections.Generic 的 HashSet
+#     位于 mscorlib 内，不引入额外程序集）。
+#   * C# 源码保持纯 ASCII：5.1 的 Add-Type 会把源码写到临时 .cs 文件，
+#     非 ASCII 注释可能被按 ANSI 解码成乱码。
+if (-not ('HfBladesTextsBinCodec' -as [type])) {
+    $hfTbCodecSource = @'
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.IO;
+using System.Text;
+
+public static class HfBladesTextsBinCodec
+{
+    private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
+    private static readonly Encoding Utf16Le = Encoding.Unicode;
+
+    // Parse: strict parser for common_texts_all.bin.
+    // Layout: u32 version(==1) + u32 count + count * (u16 keyLen + key bytes
+    //         + u16 valueLen(code units) + UTF-16LE value bytes).
+    public static OrderedDictionary Parse(byte[] data)
+    {
+        if (data == null) { throw new InvalidDataException("Cannot parse a null byte array."); }
+        int total = data.Length;
+        if (total < 8)
+        {
+            throw new InvalidDataException(string.Format("common_texts_all.bin too short: {0} bytes (need at least 8).", total));
+        }
+        uint version = ReadU32(data, 0);
+        if (version != 1)
+        {
+            throw new InvalidDataException(string.Format("Unexpected texts.bin version {0} (expected 1).", version));
+        }
+        uint count = ReadU32(data, 4);
+        if (count > (uint)((total - 8) / 4))
+        {
+            throw new InvalidDataException(string.Format("Implausible entry count {0} for a {1} byte table.", count, total));
+        }
+
+        OrderedDictionary table = new OrderedDictionary();
+        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+        int off = 8;
+        int n = (int)count;
+        for (int i = 0; i < n; i++)
+        {
+            if (off + 2 > total)
+            {
+                throw new InvalidDataException(string.Format("Truncated: no key_len for record {0} at 0x{1:X}.", i, off));
+            }
+            int keyLen = ReadU16(data, off);
+            off += 2;
+            if (off + keyLen + 2 > total)
+            {
+                throw new InvalidDataException(string.Format("Truncated: key of record {0} at 0x{1:X}.", i, off));
+            }
+            string key = Latin1.GetString(data, off, keyLen);
+            off += keyLen;
+
+            if (off + 2 > total)
+            {
+                throw new InvalidDataException(string.Format("Truncated: no value_len for record {0} at 0x{1:X}.", i, off));
+            }
+            int valLen = ReadU16(data, off);
+            off += 2;
+            int need = valLen * 2;
+            if (off + need > total)
+            {
+                throw new InvalidDataException(string.Format("Truncated: value of record {0} at 0x{1:X}.", i, off));
+            }
+            string value = DecodeUtf16LeStrict(data, off, need);
+            off += need;
+
+            if (!seen.Add(key))
+            {
+                throw new InvalidDataException(string.Format("Duplicate key in common_texts_all.bin: '{0}' (record {1}).", key, i));
+            }
+            table.Add(key, value);
+        }
+
+        if (off != total)
+        {
+            throw new InvalidDataException(string.Format("Trailing garbage: {0} bytes after {1} records.", total - off, count));
+        }
+        return table;
+    }
+
+    // Serialize: write back in the exact insertion order of the OrderedDictionary.
+    public static byte[] Serialize(OrderedDictionary table)
+    {
+        if (table == null) { throw new InvalidDataException("Cannot serialise a null table."); }
+        int count = table.Count;
+        if (count > 65535)
+        {
+            throw new InvalidDataException(string.Format("Too many entries for a texts.bin table: {0}.", count));
+        }
+
+        List<byte[]> keyBytesList = new List<byte[]>(count);
+        List<byte[]> valBytesList = new List<byte[]>(count);
+        long size = 8;
+        IDictionaryEnumerator en = table.GetEnumerator();
+        while (en.MoveNext())
+        {
+            string keyText = ToText(en.Key);
+            string valText = ToText(en.Value);
+            byte[] keyBytes = EncodeLatin1(keyText);
+            byte[] valBytes = EncodeUtf16LeStrict(valText);
+            int valLen = valBytes.Length / 2;
+            if (keyBytes.Length > 65535)
+            {
+                throw new InvalidDataException(string.Format("Key too long ({0} bytes): {1}", keyBytes.Length, keyText));
+            }
+            if (valLen > 65535)
+            {
+                throw new InvalidDataException(string.Format("Value too long ({0} chars) for key: {1}", valLen, keyText));
+            }
+            keyBytesList.Add(keyBytes);
+            valBytesList.Add(valBytes);
+            size += 2 + keyBytes.Length + 2 + valBytes.Length;
+        }
+
+        byte[] output = new byte[size];
+        int off = 0;
+        WriteU32(output, off, 1u);
+        off += 4;
+        WriteU32(output, off, (uint)count);
+        off += 4;
+        for (int i = 0; i < count; i++)
+        {
+            byte[] kb = keyBytesList[i];
+            byte[] vb = valBytesList[i];
+            WriteU16(output, off, (ushort)kb.Length);
+            off += 2;
+            Buffer.BlockCopy(kb, 0, output, off, kb.Length);
+            off += kb.Length;
+            WriteU16(output, off, (ushort)(vb.Length / 2));
+            off += 2;
+            Buffer.BlockCopy(vb, 0, output, off, vb.Length);
+            off += vb.Length;
+        }
+        return output;
+    }
+
+    // BytesEqual: length check first, then a byte-by-byte scan.
+    public static bool BytesEqual(byte[] a, byte[] b)
+    {
+        if (object.ReferenceEquals(a, b)) { return true; }
+        if (a == null || b == null) { return false; }
+        int n = a.Length;
+        if (n != b.Length) { return false; }
+        for (int i = 0; i < n; i++)
+        {
+            if (a[i] != b[i]) { return false; }
+        }
+        return true;
+    }
+
+    private static int ReadU16(byte[] data, int offset)
+    {
+        return data[offset] | (data[offset + 1] << 8);
+    }
+
+    private static uint ReadU32(byte[] data, int offset)
+    {
+        uint v = (uint)data[offset];
+        v |= (uint)data[offset + 1] << 8;
+        v |= (uint)data[offset + 2] << 16;
+        v |= (uint)data[offset + 3] << 24;
+        return v;
+    }
+
+    private static void WriteU16(byte[] data, int offset, ushort value)
+    {
+        data[offset] = (byte)(value & 0xFF);
+        data[offset + 1] = (byte)((value >> 8) & 0xFF);
+    }
+
+    private static void WriteU32(byte[] data, int offset, uint value)
+    {
+        data[offset] = (byte)(value & 0xFF);
+        data[offset + 1] = (byte)((value >> 8) & 0xFF);
+        data[offset + 2] = (byte)((value >> 16) & 0xFF);
+        data[offset + 3] = (byte)((value >> 24) & 0xFF);
+    }
+
+    // Strict UTF-16LE decode: rejects unpaired surrogates, same as Python's
+    // decode('utf-16-le'), so re-encoding is byte-for-byte lossless.
+    private static string DecodeUtf16LeStrict(byte[] data, int offset, int byteCount)
+    {
+        if ((byteCount & 1) != 0)
+        {
+            throw new InvalidDataException(string.Format("Invalid UTF-16LE block: byte length {0} is odd.", byteCount));
+        }
+        char[] chars = new char[byteCount / 2];
+        int n = 0;
+        int i = 0;
+        while (i < byteCount)
+        {
+            int cu = data[offset + i] | (data[offset + i + 1] << 8);
+            if (cu >= 0xD800 && cu <= 0xDBFF)
+            {
+                if (i + 4 > byteCount)
+                {
+                    throw new InvalidDataException(string.Format("Invalid UTF-16LE block: truncated high surrogate at byte {0}.", offset + i));
+                }
+                int lo = data[offset + i + 2] | (data[offset + i + 3] << 8);
+                if (lo < 0xDC00 || lo > 0xDFFF)
+                {
+                    throw new InvalidDataException(string.Format("Invalid UTF-16LE block: unpaired high surrogate U+{0:X4}.", cu));
+                }
+                chars[n++] = (char)cu;
+                chars[n++] = (char)lo;
+                i += 4;
+            }
+            else if (cu >= 0xDC00 && cu <= 0xDFFF)
+            {
+                throw new InvalidDataException(string.Format("Invalid UTF-16LE block: unexpected low surrogate U+{0:X4}.", cu));
+            }
+            else
+            {
+                chars[n++] = (char)cu;
+                i += 2;
+            }
+        }
+        return new string(chars, 0, n);
+    }
+
+    // Keys are Latin-1 (identical to ASCII for ASCII input), so they round-trip
+    // byte for byte.
+    private static byte[] EncodeLatin1(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            int code = text[i];
+            if (code > 255)
+            {
+                throw new InvalidDataException(string.Format("Key contains a non-Latin-1 character (U+{0:X4}): {1}", code, text));
+            }
+        }
+        return Latin1.GetBytes(text);
+    }
+
+    // .NET silently replaces unpaired surrogates with U+FFFD, so reject them
+    // before encoding to keep the round-trip lossless.
+    private static byte[] EncodeUtf16LeStrict(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c >= 0xD800 && c <= 0xDBFF)
+            {
+                if (i + 1 >= text.Length)
+                {
+                    throw new InvalidDataException("Value contains an unpaired UTF-16 surrogate and cannot be encoded losslessly.");
+                }
+                char lo = text[i + 1];
+                if (lo < 0xDC00 || lo > 0xDFFF)
+                {
+                    throw new InvalidDataException("Value contains an unpaired UTF-16 surrogate and cannot be encoded losslessly.");
+                }
+                i++;
+            }
+            else if (c >= 0xDC00 && c <= 0xDFFF)
+            {
+                throw new InvalidDataException("Value contains an unpaired UTF-16 surrogate and cannot be encoded losslessly.");
+            }
+        }
+        return Utf16Le.GetBytes(text);
+    }
+
+    private static string ToText(object value)
+    {
+        if (value == null) { return string.Empty; }
+        string s = value as string;
+        if (s != null) { return s; }
+        return Convert.ToString(value);
+    }
+}
+'@
+    try {
+        Add-Type -TypeDefinition $hfTbCodecSource -ErrorAction Stop
+    } catch {
+        throw ("lib_textsbin.ps1: failed to compile the inline C# texts.bin codec (HfBladesTextsBinCodec): {0}" -f $_.Exception.Message)
+    } finally {
+        Remove-Variable -Name hfTbCodecSource -ErrorAction SilentlyContinue
+    }
+}
+
 # ------------------------------ 内部辅助函数 ------------------------------
 
 function Get-HfTbU16 {
@@ -335,63 +634,11 @@ function Read-TextsBinBytes {
     )
 
     if ($null -eq $Bytes) { throw "Cannot parse a null byte array." }
-    $total = $Bytes.Length
-    if ($total -lt 8) {
-        throw ("common_texts_all.bin too short: {0} bytes (need at least 8)." -f $total)
-    }
 
-    $version = Get-HfTbU32 -Bytes $Bytes -Offset 0
-    if ($version -ne 1) {
-        throw ("Unexpected texts.bin version {0} (expected 1)." -f $version)
-    }
-    $count = Get-HfTbU32 -Bytes $Bytes -Offset 4
-    if ($count -gt [uint32](($total - 8) / 4)) {
-        throw ("Implausible entry count {0} for a {1} byte table." -f $count, $total)
-    }
-
-    $off = 8
-    $table = New-Object System.Collections.Specialized.OrderedDictionary
-
-    for ($i = 0; $i -lt [int]$count; $i++) {
-        if (($off + 2) -gt $total) {
-            throw ("Truncated: no key_len for record {0} at 0x{1:X}." -f $i, $off)
-        }
-        $keyLen = Get-HfTbU16 -Bytes $Bytes -Offset $off
-        $off += 2
-        if (($off + $keyLen + 2) -gt $total) {
-            throw ("Truncated: key of record {0} at 0x{1:X}." -f $i, $off)
-        }
-        if ($keyLen -gt 0) {
-            $keyBytes = New-Object byte[] $keyLen
-            [System.Array]::Copy($Bytes, $off, $keyBytes, 0, $keyLen)
-        } else {
-            $keyBytes = New-Object byte[] 0
-        }
-        $key = [System.Text.Encoding]::GetEncoding(28591).GetString($keyBytes)
-        $off += $keyLen
-
-        if (($off + 2) -gt $total) {
-            throw ("Truncated: no value_len for record {0} at 0x{1:X}." -f $i, $off)
-        }
-        $valLen = Get-HfTbU16 -Bytes $Bytes -Offset $off
-        $off += 2
-        $need = $valLen * 2
-        if (($off + $need) -gt $total) {
-            throw ("Truncated: value of record {0} at 0x{1:X}." -f $i, $off)
-        }
-        $value = ConvertFrom-HfTbUtf16Le -Bytes $Bytes -Offset $off -ByteCount $need
-        $off += $need
-
-        if ($table.Contains($key)) {
-            throw ("Duplicate key in common_texts_all.bin: '{0}' (record {1})." -f $key, $i)
-        }
-        $table.Add($key, $value)
-    }
-
-    if ($off -ne $total) {
-        throw ("Trailing garbage: {0} bytes after {1} records." -f ($total - $off), $count)
-    }
-    return $table
+    # 热点：二进制解析全部在内联 C# 完成（见文件头部的 HfBladesTextsBinCodec）。
+    # 校验语义与旧版逐字节实现完全一致：version==1、长度不越界、结束精确到达
+    # EOF、key 不重复（Ordinal 比较）。
+    return ,([HfBladesTextsBinCodec]::Parse($Bytes))
 }
 
 function Write-TextsBinBytes {
@@ -406,41 +653,9 @@ function Write-TextsBinBytes {
 
     if ($null -eq $Table) { throw "Cannot serialise a null table." }
 
-    $keys = @($Table.Keys)
-    $count = $keys.Count
-    if ($count -gt 65535) {
-        throw ("Too many entries for a texts.bin table: {0}." -f $count)
-    }
-
-    $ms = New-Object System.IO.MemoryStream
-    $bw = New-Object System.IO.BinaryWriter($ms)
-    try {
-        $bw.Write([uint32]1)
-        $bw.Write([uint32]$count)
-        foreach ($key in $keys) {
-            $keyText = [string]$key
-            $keyBytes = ConvertTo-HfTbLatin1 -Text $keyText
-            if ($keyBytes.Length -gt 65535) {
-                throw ("Key too long ({0} bytes): {1}" -f $keyBytes.Length, $keyText)
-            }
-            $valText = [string]$Table[$key]
-            $valBytes = ConvertTo-HfTbUtf16Le -Text $valText
-            $valLen = [int]($valBytes.Length / 2)
-            if ($valLen -gt 65535) {
-                throw ("Value too long ({0} chars) for key: {1}" -f $valLen, $keyText)
-            }
-            $bw.Write([uint16]$keyBytes.Length)
-            $bw.Write($keyBytes)
-            $bw.Write([uint16]$valLen)
-            $bw.Write($valBytes)
-        }
-        $bw.Flush()
-        $bytes = $ms.ToArray()
-    } finally {
-        $bw.Dispose()
-        $ms.Dispose()
-    }
-    return ,$bytes
+    # 热点：序列化在内联 C# 完成，按 OrderedDictionary 的插入序写出
+    # u32(1) + u32(count) + 逐条 (u16 keyLen + key + u16 valLen + UTF-16LE value)。
+    return ,([HfBladesTextsBinCodec]::Serialize($Table))
 }
 
 function Assert-TextsBinRoundTrip {
@@ -458,10 +673,15 @@ function Assert-TextsBinRoundTrip {
     if ($rebuilt.Length -ne $OriginalBytes.Length) {
         throw ("Round-trip size mismatch: original {0} bytes, re-serialised {1} bytes." -f $OriginalBytes.Length, $rebuilt.Length)
     }
-    for ($i = 0; $i -lt $rebuilt.Length; $i++) {
-        if ($rebuilt[$i] -ne $OriginalBytes[$i]) {
-            throw ("Round-trip byte mismatch at offset 0x{0:X}: original 0x{1:X2}, re-serialised 0x{2:X2}." -f $i, [int]$OriginalBytes[$i], [int]$rebuilt[$i])
+    # 热点：逐字节比对在内联 C# 完成；仅在不一致时才回到 PowerShell 定位首个
+    # 差异偏移，用于给出与旧版一致的可读报错。
+    if (-not [HfBladesTextsBinCodec]::BytesEqual($rebuilt, $OriginalBytes)) {
+        for ($i = 0; $i -lt $rebuilt.Length; $i++) {
+            if ($rebuilt[$i] -ne $OriginalBytes[$i]) {
+                throw ("Round-trip byte mismatch at offset 0x{0:X}: original 0x{1:X2}, re-serialised 0x{2:X2}." -f $i, [int]$OriginalBytes[$i], [int]$rebuilt[$i])
+            }
         }
+        throw "Round-trip byte mismatch."
     }
     return $true
 }
