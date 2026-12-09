@@ -10,6 +10,9 @@
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+# 共享库：common_texts_all.bin 读写 / .pak 文本注入（Test-DlmmEnabled 等）
+. (Join-Path $PSScriptRoot "lib_textsbin.ps1")
+
 if ([string]::IsNullOrWhiteSpace($UiLang)) {
     $cult = [System.Globalization.CultureInfo]::CurrentUICulture.Name
     if ($cult -match '^zh') { $UiLang = "cn" } else { $UiLang = "en" }
@@ -18,6 +21,29 @@ $isEn = ($UiLang -eq "en")
 
 function Msg([string]$cn, [string]$en) {
     if ($isEn) { return $en } else { return $cn }
+}
+
+function Test-HfBladesOwnedPak([string]$pakPath) {
+    # 判断某个 pak 是否为“本模组自有包”（含高频刀蓝图脚本标记）：
+    # 只有自有包才允许剥离其中的文本表，避免误伤原版 DW\Data3.pak。
+    try {
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($pakPath)
+        try {
+            $entry = $null
+            foreach ($e in $zip.Entries) {
+                $n = ($e.FullName -replace '\\', '/').ToLowerInvariant()
+                if ($n -eq "data/scripts/inventory/inventory_special.scr") { $entry = $e; break }
+            }
+            if ($null -eq $entry) { return $false }
+            $sr = New-Object System.IO.StreamReader($entry.Open(), [System.Text.Encoding]::UTF8)
+            try { $txt = $sr.ReadToEnd() } finally { $sr.Dispose() }
+            return ($txt.IndexOf("Craftplan_MGR_HF_Blade", [System.StringComparison]::Ordinal) -ge 0)
+        } finally {
+            $zip.Dispose()
+        }
+    } catch {
+        return $false
+    }
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
@@ -184,6 +210,7 @@ if ($isEn) {
 } else {
     Write-Host ("      已选择语言: " + $(if ($Lang -eq "en") { "English" } else { "简体中文" })) -ForegroundColor Gray
 }
+Write-Host (Msg "      提示: 简体中文 / English 及其它【已安装】的语言包都会自动注入对应本地化文本，无需额外操作。" "      Note: Simplified Chinese, English and every other INSTALLED language pack are injected automatically.") -ForegroundColor DarkYellow
 Write-Host ""
 
 # 3. Patch 8 container archives
@@ -348,26 +375,46 @@ if (Test-Path -LiteralPath $dllDst) {
 Copy-Item -LiteralPath $dllSrc -Destination $dllDst -Force
 Write-Host (Msg "  [OK] 已安装原生插件 -> avifil32.dll (保留已有 mgrr_blades.ini 配置不覆盖)" "  [OK] Installed native plugin -> avifil32.dll (existing mgrr_blades.ini preserved)") -ForegroundColor Green
 
-# 5. Mount script & localization paks (DLMM or Vanilla Data3.pak)
+# 5. Mount script pak & inject localization text tables
 Write-Host ""
-Write-Host (Msg "[4/4] 正在配置脚本与本地化包加载器..." "[4/4] Configuring script & localization pak loader...") -ForegroundColor Cyan
+Write-Host (Msg "[4/4] 正在配置脚本包挂载与本地化文本注入..." "[4/4] Configuring script pak mount & localization text injection...") -ForegroundColor Cyan
 
+$scriptPakSrc = Join-Path $filesDir "MGRR_HF_Blades.pak"
+if (-not (Test-Path -LiteralPath $scriptPakSrc)) {
+    Write-Host (Msg "[错误] 缺少脚本包: $scriptPakSrc" "[ERROR] Missing script pak: $scriptPakSrc") -ForegroundColor Red
+    exit 3
+}
+
+# 5.1 旧版独立语言 pak 退役：就地改名为 *.deprecated（不物理删除，避免被误挂载）
+$retiredList = New-Object System.Collections.Generic.List[string]
+foreach ($oldPak in @(Get-ChildItem -LiteralPath $modSubDir -Filter "MGRR_HF_Blades_text_*.pak" -File -ErrorAction SilentlyContinue)) {
+    if (Test-Path -LiteralPath ($oldPak.FullName + ".deprecated")) { continue }
+    try {
+        Rename-Item -LiteralPath $oldPak.FullName -NewName ($oldPak.Name + ".deprecated") -Force
+        $retiredList.Add($oldPak.Name + ".deprecated") | Out-Null
+    } catch {
+        Write-Host (Msg "  [警告] 旧版语言包改名失败: $($oldPak.FullName)" "  [WARN] Failed to rename legacy text pak: $($oldPak.FullName)") -ForegroundColor Yellow
+    }
+}
+foreach ($rp in @($retiredList)) {
+    Write-Host (Msg "  [OK] 旧版独立语言包已退役（改名保留）: $rp" "  [OK] Legacy standalone text pak retired (renamed, kept): $rp") -ForegroundColor Gray
+}
+
+$dlmmEnabled = Test-DlmmEnabled -GameRoot $GameRoot
 $dlmmIni = Join-Path $modsDir "mods.ini"
 $mountMode = "Data3"
 
-if (Test-Path -LiteralPath $dlmmIni) {
+if ($dlmmEnabled) {
     $mountMode = "DLMM"
-    $textPakName = "MGRR_HF_Blades_text_$Lang.pak"
-    Copy-Item -LiteralPath (Join-Path $filesDir "MGRR_HF_Blades.pak") -Destination (Join-Path $modSubDir "MGRR_HF_Blades.pak") -Force
-    Copy-Item -LiteralPath (Join-Path $filesDir $textPakName)        -Destination (Join-Path $modSubDir $textPakName)        -Force
+    Copy-Item -LiteralPath $scriptPakSrc -Destination (Join-Path $modSubDir "MGRR_HF_Blades.pak") -Force
 
     $iniBk = Join-Path $modSubDir "mods.ini.backup-before-hf"
     if (-not (Test-Path -LiteralPath $iniBk)) {
         Copy-Item -LiteralPath $dlmmIni -Destination $iniBk -Force
     }
 
+    # mods.ini 只保留 1 行挂载条目（脚本包彻底不含文本）
     $lineMain = "Data3.pak = mods\MGRR_HF_Blades\MGRR_HF_Blades.pak"
-    $lineText = "Data3.pak = mods\MGRR_HF_Blades\$textPakName"
 
     $rawLines = [System.IO.File]::ReadAllLines($dlmmIni, [System.Text.Encoding]::UTF8)
     $outLines = New-Object System.Collections.Generic.List[string]
@@ -385,18 +432,32 @@ if (Test-Path -LiteralPath $dlmmIni) {
         $outLines.Add("[PakMounts]")
     }
     $outLines.Add($lineMain)
-    $outLines.Add($lineText)
     $outLines.Add("")
     [System.IO.File]::WriteAllLines($dlmmIni, $outLines, (New-Object System.Text.UTF8Encoding($false)))
 
-    Write-Host (Msg "  [OK] 检测到 DLMM (mods\mods.ini)，已自动采用多模组兼容挂载模式！" "  [OK] Detected DLMM (mods\mods.ini) - mounted in multi-mod compatible mode!") -ForegroundColor Green
+    Write-Host (Msg "  [OK] 已启用 DLMM 多模组兼容挂载模式（脚本包不含任何文本）" "  [OK] DLMM multi-mod compatible mount mode enabled (script pak carries no text)") -ForegroundColor Green
     Write-Host "       -> $lineMain" -ForegroundColor Gray
-    Write-Host "       -> $lineText" -ForegroundColor Gray
+
+    # 旧版非 DLMM 安装可能在 DW\Data3.pak 残留文本表 -> 剥离（仅移除条目，不整包还原）
+    $data3Legacy = Join-Path $GameRoot "DW\Data3.pak"
+    if (Test-Path -LiteralPath $data3Legacy) {
+        if (Test-HfBladesOwnedPak $data3Legacy) {
+            try {
+                $stripRes = Remove-EntryFromPak -PakPath (Join-Path $GameRoot "DW\Data3.pak") -EntryName "data/maps/common_texts_all.bin"
+                if ($stripRes.Changed) {
+                    Write-Host (Msg "  [OK] 已从 DW\Data3.pak 剥离旧版残留文本表" "  [OK] Stripped the legacy text table from DW\Data3.pak") -ForegroundColor Green
+                }
+            } catch {
+                Write-Host (Msg "  [警告] 剥离 DW\Data3.pak 旧文本表失败: $($_.Exception.Message)" "  [WARN] Failed to strip the legacy text table from DW\Data3.pak: $($_.Exception.Message)") -ForegroundColor Yellow
+            }
+        } else {
+            Write-Host (Msg "  [提示] DW\Data3.pak 非本模组自有包（疑似原版），已跳过文本表剥离以免误伤" "  [INFO] DW\Data3.pak is not owned by this mod (looks vanilla) - legacy text table strip skipped to avoid collateral damage") -ForegroundColor Gray
+        }
+    }
 } else {
     $mountMode = "Data3"
     $data3Dst = Join-Path $GameRoot "DW\Data3.pak"
     $data3Bk  = Join-Path $GameRoot "DW\Data3.pak.backup-vanilla"
-    $mergedSrc = Join-Path $filesDir "Data3_$Lang.pak"
 
     if (-not (Test-Path -LiteralPath $data3Bk) -and (Test-Path -LiteralPath $data3Dst)) {
         $curLen = (Get-Item -LiteralPath $data3Dst).Length
@@ -410,13 +471,61 @@ if (Test-Path -LiteralPath $dlmmIni) {
         }
         Copy-Item -LiteralPath $data3Dst -Destination $data3Bk -Force
     }
-    Copy-Item -LiteralPath $mergedSrc -Destination $data3Dst -Force
-    Write-Host (Msg "  [OK] 未安装 DLMM，已自动采用纯净原版直装模式 -> DW\Data3.pak (已备份原文件)" "  [OK] No DLMM found - installed standalone package -> DW\Data3.pak (vanilla backed up)") -ForegroundColor Green
+    Copy-Item -LiteralPath $scriptPakSrc -Destination $data3Dst -Force
+    Write-Host (Msg "  [OK] 未安装 DLMM，已自动采用纯净原版直装模式 -> DW\Data3.pak (纯脚本包，已备份原文件)" "  [OK] No DLMM found - installed the pure script package -> DW\Data3.pak (vanilla backed up)") -ForegroundColor Green
 }
 
-$manifestPath = Join-Path $modSubDir "install_manifest.json"
-$manifestJson = "{`n  `"version`": `"0.1.2`",`n  `"mode`": `"$mountMode`",`n  `"lang`": `"$Lang`",`n  `"installed_at`": `"$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`"`n}`n"
+# 5.2 统一语言包增量注入（DLMM 与非 DLMM 均执行）
+$cnJsonPath = Join-Path $filesDir "newtexts_cn.json"
+$enJsonPath = Join-Path $filesDir "newtexts_en.json"
+foreach ($jPath in @($cnJsonPath, $enJsonPath)) {
+    if (-not (Test-Path -LiteralPath $jPath)) {
+        Write-Host (Msg "[错误] 缺少本地化词条文件: $jPath" "[ERROR] Missing localization entries file: $jPath") -ForegroundColor Red
+        exit 4
+    }
+}
+
+$textResult = $null
+try {
+    $textResult = Invoke-HfBladesTextPatch -GameRoot $GameRoot -CnJsonPath $cnJsonPath -EnJsonPath $enJsonPath
+} catch {
+    Write-Host (Msg "[错误] 本地化文本注入失败: $($_.Exception.Message)" "[ERROR] Localization text injection failed: $($_.Exception.Message)") -ForegroundColor Red
+    exit 5
+}
+
+$patchedPakList   = @($textResult.PatchedPaks)
+$patchedLooseList = @($textResult.PatchedLoose)
+$textErrList      = @($textResult.Errors)
+
+Write-Host (Msg "  [OK] 已向已安装语言包增量注入 14 条高频刀本地化词条：" "  [OK] Injected 14 HF Blades localization entries into the installed language packs:") -ForegroundColor Green
+foreach ($tp in $patchedPakList)   { Write-Host ("       -> (pak)   " + $tp) -ForegroundColor Gray }
+foreach ($tl in $patchedLooseList) { Write-Host ("       -> (loose) " + $tl) -ForegroundColor Gray }
+if ($patchedPakList.Count -eq 0 -and $patchedLooseList.Count -eq 0) {
+    Write-Host (Msg "       (未发现可注入的语言包或散装文本表，请确认游戏已安装对应语言包)" "       (No injectable language pack or loose text table found - please check the installed language packs)") -ForegroundColor Yellow
+}
+if ($textErrList.Count -gt 0) {
+    Write-Host (Msg "  [错误] 本地化文本注入出现错误：" "  [ERROR] Localization text injection reported errors:") -ForegroundColor Red
+    foreach ($te in $textErrList) { Write-Host ("       " + $te) -ForegroundColor Red }
+    exit 6
+}
+
+# 5.3 manifest 账本（含文本注入账目，供卸载脚本精准回滚）
+$manifestObj = [ordered]@{
+    version            = "0.1.2"
+    mode               = $mountMode
+    lang               = $Lang
+    installed_at       = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+    text_patch_mode    = "inplace_14keys"
+    text_keys          = @($textResult.Keys)
+    text_patched_paks  = @($patchedPakList)
+    text_patched_loose = @($patchedLooseList)
+}
+$manifestJson = ($manifestObj | ConvertTo-Json -Depth 6)
+$manifestPath = Join-Path $modSubDir "hf_blades_manifest.json"
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
+# 兼容旧工具链：同名同内容再写一份 install_manifest.json
+[System.IO.File]::WriteAllText((Join-Path $modSubDir "install_manifest.json"), $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host (Msg "  [OK] 已写入安装账本 -> mods\MGRR_HF_Blades\hf_blades_manifest.json" "  [OK] Wrote the install ledger -> mods\MGRR_HF_Blades\hf_blades_manifest.json") -ForegroundColor Green
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
