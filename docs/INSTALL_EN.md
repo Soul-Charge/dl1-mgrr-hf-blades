@@ -3,7 +3,7 @@
 > **🌐 语言切换 / Language**: **[简体中文教程 (INSTALL.md)](INSTALL.md)** | **English Guide**
 
 > [!WARNING]
-> **Release Notice (`v0.1.2`) & OS Compatibility**
+> **Release Notice (`v0.1.3`) & OS Compatibility**
 > 1. **Save Backup Advice**: This mod has not yet undergone extensive full-playthrough testing across all hardware setups. **Unknown bugs may exist.** Always back up your save files before installing (use the included one-click `Backup_Saves.bat`!).
 > 2. **OS Compatibility**: Developed and tested on **Windows 10 (64-bit)**; **Windows 11 compatibility has NOT been tested**.
 > 3. **Target Game Version**: Steam *Dying Light 1* latest version (`1.55`, compatible with all regional Steam depots and retail CDKey editions).
@@ -25,12 +25,12 @@ No need to hunt down your Steam numeric ID manually! The release archive include
 
 ### ❌ Common Mistake: Do NOT Click the Wrong Download Button!
 - **WRONG**: Clicking the green **`<> Code` → `Download ZIP`** button on the repo homepage, or downloading `Source code (zip)` — those only contain raw C++/Python source code for developers, **NOT** the playable mod or installer!
-- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.2.zip`**.
+- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.3.zip`**.
 
 ---
 
 ### ✅ Step 1: Extract All Files
-Right-click `DL1-MGRR-HF-Blades-v0.1.2.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
+Right-click `DL1-MGRR-HF-Blades-v0.1.3.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
 
 > ⚠️ **Do NOT** double-click `.bat` files directly inside WinRAR / 7-Zip / File Explorer's archive preview window — extract the entire folder first!
 
@@ -59,7 +59,7 @@ Double-click **`Install_Mod.bat`**. On non-Chinese Windows systems, the installe
 3. **Wait ~10–30 Seconds for Injection**:
    - Vanilla archives are automatically backed up as `*.backup-vanilla` (`weapons_PC.rpack` is ~3.2 GB, so first-time backup takes a few seconds — please don't close the window), followed by SHA-256 verified injection of custom meshes, textures, emissive materials, shop icons, animations, multi-map FX, custom audio, and `avifil32.dll`.
 
-> **💡 Automatic Environment & Multi-Depot Compatibility (`v0.1.2`)**:
+> **💡 Automatic Environment & Multi-Depot Compatibility (`v0.1.3`)**:
 > - **All Steam Depots & Retail CDKeys Supported**: Uses structure-aware RP6L/ABDM dynamic injection — works seamlessly across Steam Store purchases and third-party retail CDKeys (Global ROW, JP Depot 302108, Low-Violence builds, Enhanced & Definitive Editions).
 > - **Clean Vanilla Players (No Mod Manager)**: Automatically backs up and installs into `DW\Data3.pak` — zero prerequisite mods required.
 > - **DLMM (Dying Light Mod Manager) Users**: Automatically detects `mods\mods.ini` and mounts alongside your other mods without conflict.
@@ -119,7 +119,7 @@ Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom devel
 ## 4. Troubleshooting (FAQ)
 
 ### Q1: Previously hit a `wasteland_PC.rpack` mismatch on `v0.1.0`, or got an archive structure error?
-- **`v0.1.2` fully resolves regional / retail CDKey depot differences** (including `DW_DLC17\Data\wasteland_PC.rpack` variants)! Simply extract `DL1-MGRR-HF-Blades-v0.1.2.zip` and run `Install_Mod.bat` directly.
+- **Since `v0.1.2`, regional / retail CDKey depot differences are fully resolved** (including `DW_DLC17\Data\wasteland_PC.rpack` variants)! Simply extract `DL1-MGRR-HF-Blades-v0.1.3.zip` and run `Install_Mod.bat` directly.
 - If a required archive is corrupted on disk: Open Steam → right-click *Dying Light* → **Properties** → **Installed Files** → click **[Verify integrity of game files]**, then run `Install_Mod.bat` again.
 
 ### Q2: Windows Defender / Antivirus flags `avifil32.dll` or `hf_blades_patcher.exe`?

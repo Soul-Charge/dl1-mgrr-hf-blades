@@ -14,7 +14,7 @@ Usage:
         --dist-dir "<DIST_DIR_WITH_BUILT_PAKS_WAVS_CSB_DLL>" ^
         --patcher-exe dist/hf_blades_patcher.exe ^
         --out-dir "<OUT_RELEASE_DIR>" ^
-        --version 0.1.2
+        --version 0.1.3
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import argparse
 import datetime
 import glob
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -62,13 +63,21 @@ REQUIRED_DIST_FILES = [
     "avifil32.dll",
     "mgrr_hf_blades.csb",
     "MGRR_HF_Blades.pak",
-    "MGRR_HF_Blades_text_cn.pak",
-    "MGRR_HF_Blades_text_en.pak",
     "blade_mode_enter.wav",
     "blade_mode_exit.wav",
     "murasama_iai_charge.wav",
     "murasama_iai_slash.wav",
 ]
+
+# Localization entry files: repo patches/texts/*.json -> installer/files/*.json
+# (injected in-place into the installed language packs by lib_textsbin.ps1;
+#  the prebuilt whole-table text paks are no longer needed).
+NEWTEXTS_FILES = [
+    ("newtexts_cn.json", "cn"),
+    ("newtexts_en.json", "en"),
+]
+NEWTEXTS_ENTRY_COUNT = 14
+NEWTEXTS_SRC_DIR = os.path.join("patches", "texts")
 
 
 def quarantine_existing(path: str) -> None:
@@ -366,19 +375,45 @@ def build_abdm_v2_hfbp(orig_path: str, patched_path: str, out_hfbp: str) -> None
         fh.write(body)
 
 
-def build_merged_data3_pak(main_pak: str, text_pak: str, out_pak: str) -> None:
-    """Merge script pak and localization pak purely in memory (zero temp file deletions)."""
-    merged_files: Dict[str, bytes] = {}
-    for p in (main_pak, text_pak):
-        with zipfile.ZipFile(p, "r") as zf:
-            for info in zf.infolist():
-                if info.is_dir():
-                    continue
-                arc_name = info.filename.replace("\\", "/").lstrip("/")
-                merged_files[arc_name] = zf.read(info.filename)
-    with zipfile.ZipFile(out_pak, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zout:
-        for arc in sorted(merged_files.keys()):
-            zout.writestr(arc, merged_files[arc], compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+def validate_newtexts_json(path: str, expected_entries: int = NEWTEXTS_ENTRY_COUNT) -> Dict[str, str]:
+    """Validate a localization entries JSON (object of key -> non-empty string).
+
+    Raises SystemExit with an explicit message when the file is missing, is not
+    valid JSON, is not a flat object, or does not carry exactly
+    ``expected_entries`` non-empty key/value pairs.
+    """
+    if not os.path.isfile(path):
+        raise SystemExit(f"Missing localization entries file: {path}")
+
+    def _no_duplicate_keys(pairs):
+        table = {}
+        for k, v in pairs:
+            if k in table:
+                raise ValueError(f"duplicate key {k!r}")
+            table[k] = v
+        return table
+
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            data = json.load(fh, object_pairs_hook=_no_duplicate_keys)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise SystemExit(f"Invalid localization entries JSON: {path} ({exc})")
+
+    if not isinstance(data, dict):
+        raise SystemExit(f"Localization entries JSON must be a JSON object: {path}")
+    if len(data) != expected_entries:
+        raise SystemExit(
+            f"Localization entries JSON must contain {expected_entries} entries, "
+            f"got {len(data)}: {path}"
+        )
+    for k, v in data.items():
+        if not isinstance(k, str) or not k.strip():
+            raise SystemExit(f"Localization entries JSON has an empty key: {path}")
+        if not isinstance(v, str) or not v.strip():
+            raise SystemExit(
+                f"Localization entries JSON has an empty value for key {k!r}: {path}"
+            )
+    return data
 
 
 def main() -> int:
@@ -387,7 +422,7 @@ def main() -> int:
     ap.add_argument("--dist-dir", required=True, help="Directory containing built .pak, .csb, .wav, and avifil32.dll")
     ap.add_argument("--patcher-exe", required=True, help="Compiled hf_blades_patcher.exe path")
     ap.add_argument("--out-dir", required=True, help="Output directory for staging and final release ZIP")
-    ap.add_argument("--version", default="0.1.2", help="Release version string (without leading v)")
+    ap.add_argument("--version", default="0.1.3", help="Release version string (without leading v)")
     args = ap.parse_args()
 
     if not os.path.isfile(args.patcher_exe):
@@ -420,22 +455,18 @@ def main() -> int:
             build_abdm_v2_hfbp(orig_p, patched_p, out_hfbp)
         print(f"  {hfbp_name:32s} -> {os.path.getsize(out_hfbp)/1024:8.1f} KB  (src backup: {os.path.basename(orig_p)})")
 
-    # 2. Copy prebuilt dist files & build merged Data3_{cn,en}.pak for non-DLMM users
-    print("=== [2/4] Staging mod binaries, audio, paks, and standalone Data3 packs ===")
+    # 2. Copy prebuilt dist files (script pak, native plugin, audio bank, wavs)
+    print("=== [2/4] Staging mod binaries, audio, and the script package ===")
     shutil.copy2(args.patcher_exe, os.path.join(inst_dir, "hf_blades_patcher.exe"))
     for fn in REQUIRED_DIST_FILES:
         shutil.copy2(os.path.join(args.dist_dir, fn), os.path.join(files_dir, fn))
 
-    build_merged_data3_pak(
-        os.path.join(args.dist_dir, "MGRR_HF_Blades.pak"),
-        os.path.join(args.dist_dir, "MGRR_HF_Blades_text_cn.pak"),
-        os.path.join(files_dir, "Data3_cn.pak"),
-    )
-    build_merged_data3_pak(
-        os.path.join(args.dist_dir, "MGRR_HF_Blades.pak"),
-        os.path.join(args.dist_dir, "MGRR_HF_Blades_text_en.pak"),
-        os.path.join(files_dir, "Data3_en.pak"),
-    )
+    # 2.1 Stage the localization entry files consumed by install.ps1 / lib_textsbin.ps1
+    for jname, _lang in NEWTEXTS_FILES:
+        src = os.path.join(REPO_ROOT, NEWTEXTS_SRC_DIR, jname)
+        entries = validate_newtexts_json(src)
+        shutil.copy2(src, os.path.join(files_dir, jname))
+        print(f"  {jname:22s} -> installer/files/  ({len(entries)} non-empty entries)")
 
     # 3. Copy installer scripts, save backup tool, and offline README
     print("=== [3/4] Copying installer entrypoints and documentation ===")
@@ -450,13 +481,14 @@ def main() -> int:
     shutil.copy2(os.path.join(tpl_dir, "backup_saves.ps1"), os.path.join(inst_dir, "backup_saves.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "configure_mod.ps1"), os.path.join(inst_dir, "configure_mod.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "install.ps1"), os.path.join(inst_dir, "install.ps1"))
+    shutil.copy2(os.path.join(tpl_dir, "lib_textsbin.ps1"), os.path.join(inst_dir, "lib_textsbin.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "uninstall.ps1"), os.path.join(inst_dir, "uninstall.ps1"))
 
     # Verify encoding invariants
     for bat in ("Backup_Saves.bat", "Configure_Mod.bat", "Install_Mod.bat", "Uninstall_Mod.bat"):
         b = open(os.path.join(stage_root, bat), "rb").read()
         assert not b.startswith(b"\xef\xbb\xbf") and all(c < 128 for c in b), f"ASCII invariant failed on {bat}"
-    for ps in ("backup_saves.ps1", "configure_mod.ps1", "install.ps1", "uninstall.ps1"):
+    for ps in ("backup_saves.ps1", "configure_mod.ps1", "install.ps1", "lib_textsbin.ps1", "uninstall.ps1"):
         b = open(os.path.join(inst_dir, ps), "rb").read(3)
         assert b == b"\xef\xbb\xbf", f"UTF-8 BOM invariant failed on {ps}"
 

@@ -1,9 +1,9 @@
 # DL1 × MGRR 高频刀模组（公开版）
 
-> 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Latest Release (`v0.1.2`)](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**
+> 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Latest Release (`v0.1.3`)](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**
 
 > [!WARNING]
-> **版本风险提示（`v0.1.2`）与系统兼容性声明**
+> **版本风险提示（`v0.1.3`）与系统兼容性声明**
 > - **备份与风险提示**：本模组尚未经过大规模全面实测，**可能存在未知 Bug**。安装与游玩前**请先双击压缩包自带的 `Backup_Saves.bat` 一键自动备份游戏存档**（备份直接保存在脚本执行目录），遇到问题欢迎在 [Issues](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues) 反馈。
 > - **开发与测试环境**：**Windows 10（64 位）** + Steam 正版《消逝的光芒 1》最新版（`1.55`，全面兼容各区服直购与小黑盒/杉果等全渠道零售 CDK 分包）；**Windows 11 尚未测试兼容性**。
 
@@ -22,14 +22,14 @@
 > 📖 **更详细的图文/分步排查说明与按键玩法请看 👉 [《小白保姆级安装、游玩与卸载教程》(docs/INSTALL.md)](docs/INSTALL.md)**
 
 1. **下载成品安装包（⚠️ 切勿点错按钮）**：
-   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.2.zip`**（内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、一键存档备份、**可视化锻造材料与攻速面板配置工具**与**跨区服/全 CDK 动态一键安装程序**）。
+   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.3.zip`**（内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、一键存档备份、**可视化锻造材料与攻速面板配置工具**与**跨区服/全 CDK 动态一键安装程序**）。
    - ❌ **不要**点击页面右上角绿色的 `<> Code -> Download ZIP`，也不要点 `Source code (zip)`（那是给开发者看的纯源代码，不含模组成品）。
 2. **完整解压并一键备份存档**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹；建议先双击运行文件夹中的 **`Backup_Saves.bat`**，脚本会自动扫描你的 Steam / 本地存档并直接备份在当前文件夹下的 `DL1_SaveBackup_<时间戳>\` 目录中。
 3. **双击一键安装**：双击运行解压文件夹中的 **`Install_Mod.bat`**：
    - 程序会自动识别你的 Steam《消逝的光芒》目录（直接按 `Enter` 回车确认；若未自动找到会弹窗让你点选含 `DyingLightGame.exe` 的目录）；
    - 按 `Enter` 回车选择 **简体中文**（输入 `2` 回车为英文）；
-   - **自动兼容全环境与全渠道 CDK（`v0.1.2` 升级）**：支持**纯净原版**（自动备份并直装 `DW\Data3.pak`）与**已装 DLMM 模组管理器**（自动挂载 `mods\mods.ini` 多模组共存），采用 RP6L/ABDM 结构化动态注入，**通吃 Steam 各区服直购与小黑盒/杉果等全部零售 CDK 版本（含日区 Depot 302108 / 全球 ROW / 增强版 / 决定版）**；未购买《信徒》DLC 时自动跳过乡村地图。
-   - 等待约 10～30 秒提示绿色 **「安装成功！」** 即可启动游戏！（此前安装 `v0.1.0` 卡在第 8 项的玩家直接解压 `v0.1.2` 双击 `Install_Mod.bat` 即可无缝补全。）
+   - **自动兼容全环境与全渠道 CDK（`v0.1.3` 升级）**：支持**纯净原版**（自动备份并直装 `DW\Data3.pak`）与**已装 DLMM 模组管理器**（自动挂载 `mods\mods.ini` 多模组共存），采用 RP6L/ABDM 结构化动态注入，**通吃 Steam 各区服直购与小黑盒/杉果等全部零售 CDK 版本（含日区 Depot 302108 / 全球 ROW / 增强版 / 决定版）**；未购买《信徒》DLC 时自动跳过乡村地图。
+   - 等待约 10～30 秒提示绿色 **「安装成功！」** 即可启动游戏！（此前安装 `v0.1.0` 卡在第 8 项的玩家直接解压 `v0.1.3` 双击 `Install_Mod.bat` 即可无缝补全。）
 4. **自定义武器制作材料数量与开启游戏内攻速面板**：
    - 双击附带的 **`Configure_Mod.bat`** 即可打开图形界面：
      - **武器制作材料数量调整**（不在游戏内调整）：自由修改高频刀、高频村雨与共振同调所需的各项现有材料数量（支持一键减半或最低数量），并可将高频村雨所需的**「塔希尔的武器」切换为「中古长剑」或「武士刀」**；
@@ -139,7 +139,7 @@ python tools/patcher/make_release_bundle.py `
   --dist-dir "<DIST_DIR>" `
   --patcher-exe dist/hf_blades_patcher.exe `
   --out-dir "<OUT_RELEASE_DIR>" `
-  --version 0.1.2
+  --version 0.1.3
 ```
 
 ---

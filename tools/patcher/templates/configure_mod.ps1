@@ -20,6 +20,9 @@
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+# 共享库：common_texts_all.bin 读写 / .pak 文本注入（Test-DlmmEnabled 等）
+. (Join-Path $PSScriptRoot "lib_textsbin.ps1")
+
 if ([string]::IsNullOrWhiteSpace($UiLang)) {
     $uiCult   = [System.Globalization.CultureInfo]::CurrentUICulture.Name
     $instCult = [System.Globalization.CultureInfo]::InstalledUICulture.Name
@@ -51,6 +54,19 @@ $filesDir     = Join-Path $installerDir "files"
 function Test-ValidDyingLightDir([string]$dir) {
     if ([string]::IsNullOrWhiteSpace($dir)) { return $false }
     return (Test-Path -LiteralPath (Join-Path $dir "DyingLightGame.exe"))
+}
+
+function Get-HfBladesScriptPakPath([string]$rootDir) {
+    # DLMM 模式 -> mods\MGRR_HF_Blades\MGRR_HF_Blades.pak；无 DLMM -> DW\Data3.pak
+    # 两种模式都回退到另一处，避免安装布局异常时读不到配方。
+    $dlmmPak  = Join-Path $rootDir "mods\MGRR_HF_Blades\MGRR_HF_Blades.pak"
+    $data3Pak = Join-Path $rootDir "DW\Data3.pak"
+    if (Test-DlmmEnabled -GameRoot $rootDir) {
+        if (Test-Path -LiteralPath $dlmmPak) { return $dlmmPak }
+        return $data3Pak
+    }
+    if (Test-Path -LiteralPath $data3Pak) { return $data3Pak }
+    return $dlmmPak
 }
 
 function Find-DyingLightRoot {
@@ -595,12 +611,13 @@ function Apply-AllSettings([string]$rootDir, [hashtable]$iniCfg, [hashtable]$rcp
     $fb = $false
     $bpBlock = Build-BlueprintScrBlock $rcpCfg ([ref]$fb)
 
-    $dlmmIni = Join-Path $rootDir "mods\mods.ini"
+    $dlmmEnabled = Test-DlmmEnabled -GameRoot $rootDir
     $pakUpdated = $false
     $pakLocked  = $false
 
     try {
-        if (Test-Path -LiteralPath $dlmmIni) {
+        if ($dlmmEnabled) {
+            # DLMM 模式：脚本包彻底不含文本 -> 仅基于 files\MGRR_HF_Blades.pak 重写挂载包
             $dstPak = Join-Path $modSub "MGRR_HF_Blades.pak"
             $srcPak = Join-Path $filesDir "MGRR_HF_Blades.pak"
             if (-not (Test-Path -LiteralPath $srcPak)) { $srcPak = $dstPak }
@@ -608,25 +625,10 @@ function Apply-AllSettings([string]$rootDir, [hashtable]$iniCfg, [hashtable]$rcp
                 Update-PakWithRecipe $srcPak $dstPak $bpBlock
                 $pakUpdated = $true
             }
-            # Also sync updated text pak if bundled in installer/files
-            foreach ($tp in @("MGRR_HF_Blades_text_cn.pak", "MGRR_HF_Blades_text_en.pak")) {
-                $srcTp = Join-Path $filesDir $tp
-                $dstTp = Join-Path $modSub $tp
-                if ((Test-Path -LiteralPath $srcTp) -and (Test-Path -LiteralPath $dstTp)) {
-                    [System.IO.File]::Copy($srcTp, $dstTp, $true)
-                }
-            }
         } else {
+            # 无 DLMM 模式：DW\Data3.pak 即纯脚本包（彻底去除对已废弃 files\Data3_$lang.pak 的依赖）
             $dstData3 = Join-Path $rootDir "DW\Data3.pak"
-            $lang = "cn"
-            $mf = Join-Path $modSub "install_manifest.json"
-            if (Test-Path -LiteralPath $mf) {
-                $mtxt = Get-Content -LiteralPath $mf -Raw -ErrorAction SilentlyContinue
-                if ($mtxt -match '"lang"\s*:\s*"en"') { $lang = "en" }
-            } elseif ($isEn) {
-                $lang = "en"
-            }
-            $srcData3 = Join-Path $filesDir "Data3_$lang.pak"
+            $srcData3 = Join-Path $filesDir "MGRR_HF_Blades.pak"
             if (-not (Test-Path -LiteralPath $srcData3)) { $srcData3 = $dstData3 }
             if (Test-Path -LiteralPath $srcData3) {
                 Update-PakWithRecipe $srcData3 $dstData3 $bpBlock
@@ -676,8 +678,7 @@ if ($ApplyAndExit) {
     if ($BmCost    -ge 0) { $curIni.BM_BatteryCost   = Clamp-Int $BmCost 0 99 }
     if ($IaiCost   -ge 0) { $curIni.Iai_BatteryCost  = Clamp-Int $IaiCost 0 99 }
 
-    $installedPak = Join-Path $initRoot "mods\MGRR_HF_Blades\MGRR_HF_Blades.pak"
-    if (-not (Test-Path -LiteralPath $installedPak)) { $installedPak = Join-Path $initRoot "DW\Data3.pak" }
+    $installedPak = Get-HfBladesScriptPakPath -rootDir $initRoot
     $curRcp = Parse-CurrentRecipeFromPak $installedPak
     if (-not [string]::IsNullOrWhiteSpace($MuraBase)) { $curRcp.Mura_Base = $MuraBase }
     if (-not [string]::IsNullOrWhiteSpace($QuantityPreset)) {
@@ -698,7 +699,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = Msg "DL1 x MGRR 高频刀模组 - 锻造材料与攻速面板配置工具 (v0.1.2)" "DL1 x MGRR HF Blades - Crafting Material & Speed Panel Configurator (v0.1.2)"
+$form.Text = Msg "DL1 x MGRR 高频刀模组 - 锻造材料与攻速面板配置工具 (v0.1.3)" "DL1 x MGRR HF Blades - Crafting Material & Speed Panel Configurator (v0.1.3)"
 $form.Size = New-Object System.Drawing.Size(700, 565)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
@@ -864,8 +865,7 @@ function Load-FromGameDir([string]$dir) {
     $c = Read-ModIniConfig $iniP
     $chkF8.Checked = ($c.EnableTuningMenu -ne 0)
 
-    $pakP = Join-Path $dir "mods\MGRR_HF_Blades\MGRR_HF_Blades.pak"
-    if (-not (Test-Path -LiteralPath $pakP)) { $pakP = Join-Path $dir "DW\Data3.pak" }
+    $pakP = Get-HfBladesScriptPakPath -rootDir $dir
     $rcp = Parse-CurrentRecipeFromPak $pakP
     Set-RecipeControls $rcp
 

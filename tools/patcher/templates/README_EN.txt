@@ -1,6 +1,6 @@
 ======================================================================
   Dying Light 1 x Metal Gear Rising: Revengeance - HF Blades Mod
-  Version: v0.1.2 | Quick Install & Usage Guide
+  Version: v0.1.3 | Quick Install & Usage Guide
 ======================================================================
 
 [IMPORTANT NOTICE - PLEASE READ FIRST]
@@ -28,7 +28,8 @@ Step 3: Double-click [Install_Mod.bat]:
           Windows) or select [1]/[2] as prompted.
         - Wait ~10-30 seconds until "Installation Complete!" appears, then launch!
 
-  * Automatic Compatibility (v0.1.2):
+  * Automatic Compatibility (v0.1.3):
+    - **v0.1.3 fixes**: missing UI text on vanilla (no DLMM) installs, and multi-mod text coexistence.
     - All Steam Depots & Retail CDKeys: Structure-aware dynamic injection supports
       Store direct, Global ROW, JP Depot 302108, Low-Violence & Definitive Editions.
     - Vanilla game (no mod manager): Automatically backs up and installs into
