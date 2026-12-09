@@ -699,7 +699,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = Msg "DL1 x MGRR 高频刀模组 - 锻造材料与攻速面板配置工具 (v0.1.2)" "DL1 x MGRR HF Blades - Crafting Material & Speed Panel Configurator (v0.1.2)"
+$form.Text = Msg "DL1 x MGRR 高频刀模组 - 锻造材料与攻速面板配置工具 (v0.1.3)" "DL1 x MGRR HF Blades - Crafting Material & Speed Panel Configurator (v0.1.3)"
 $form.Size = New-Object System.Drawing.Size(700, 565)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"

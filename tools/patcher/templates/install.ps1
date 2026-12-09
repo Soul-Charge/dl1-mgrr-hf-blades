@@ -47,7 +47,7 @@ function Test-HfBladesOwnedPak([string]$pakPath) {
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键安装程序 (v0.1.2)" "  DL1 x MGRR HF Blades One-Click Installer (v0.1.2)") -ForegroundColor Cyan
+Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键安装程序 (v0.1.3)" "  DL1 x MGRR HF Blades One-Click Installer (v0.1.3)") -ForegroundColor Cyan
 Write-Host (Msg "  开发与实测环境: Windows 10 (64位) | 全区服/第三方 CDK 自动兼容" "  Tested on Windows 10 (64-bit) | All Steam Depots & Retail CDKs Supported") -ForegroundColor Yellow
 Write-Host (Msg "  提示: Windows 11 未测试兼容性，安装前建议先运行 Backup_Saves.bat 备份存档" "  Notice: Win11 untested. Please run Backup_Saves.bat to back up saves first!") -ForegroundColor Yellow
 Write-Host "============================================================" -ForegroundColor Cyan
@@ -511,7 +511,7 @@ if ($textErrList.Count -gt 0) {
 
 # 5.3 manifest 账本（含文本注入账目，供卸载脚本精准回滚）
 $manifestObj = [ordered]@{
-    version            = "0.1.2"
+    version            = "0.1.3"
     mode               = $mountMode
     lang               = $Lang
     installed_at       = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
