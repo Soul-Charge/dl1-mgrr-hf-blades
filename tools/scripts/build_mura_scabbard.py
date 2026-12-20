@@ -185,6 +185,26 @@ def load_scabbard_source(json_path):
     P2[:, 2] = Z_OFFSET - (P[:, 2] - SRC_MOUTH_Z) * SCALE
     N2 = np.column_stack([-N[:, 0], N[:, 1], -N[:, 2]])
 
+    # Roll cross sections about the curved centreline, keeping the blade
+    # and its cutting edge unchanged. Midpoints of measured blade and tube
+    # sections, in mm. Continue the curve past the bevel at the tip.
+    stations = [150, 250, 400, 500, 585, 600, 650, 700, 750, 800, 850,
+                900, 950, 1000, 1050, 1080, 1100, 1115]
+    centres = [12, 13, 14, 14, 13.7, 13.1, 10.3, 7.1, 2.8, -2, -7.5,
+               -13.7, -21.1, -30.2, -40.8, -47.8, -52.6, -56.2]
+    y = P2[:, 1] * 1000
+    axis = np.interp(y, stations, centres)
+    slope = np.interp(y, stations, np.gradient(centres, stations))
+    P2[:, 0] *= -1
+    P2[:, 2] = 0.002 * axis - P2[:, 2]
+    # Allow for the reversed rake of the closed end.
+    P2[:, 1] += .009 * np.clip((y - 1000) / 100, 0, 1)
+    N2[:, 0] *= -1
+    N2[:, 1] += 2 * slope * N2[:, 2]
+    N2[(y > 1000) & (y < 1100), 1] /= 1.09
+    N2[:, 2] *= -1
+    N2 /= np.maximum(np.linalg.norm(N2, axis=1, keepdims=True), 1e-12)
+
     stats["transform"] = {
         "scale": SCALE,
         "src_mouth_y": SRC_MOUTH_Y, "src_tail_y": SRC_TAIL_Y,
@@ -347,18 +367,19 @@ def build_texture_images(albedo_path, normal_path):
     # ---- diffuse: lift the 34/255 MGRR base slightly for DL1 lighting ------
     dif_rgb = np.clip(rgb * 1.18 + 5.0, 0.0, 232.0)
     # environment reflection mask: matte body low, bright metal + alpha edges high
-    refl = 46.0 + a * 0.72 + np.clip((lum - 34.0) * 1.05, 0.0, 96.0)
-    dif_a = np.clip(refl, 36.0, 205.0)
+    metal = np.clip((lum - 38.0) / 78.0, 0.0, 1.0)
+    metal = metal * metal * (3 - 2 * metal)
+    dif_a = np.clip(10 + a * .16 + 95 * metal, 10, 145)
 
     # ---- specular: cool steel F0, warm/olive zones tinted -------------------
-    base = np.clip(96.0 + (lum - 32.0) * 1.25, 86.0, 214.0)
+    base = np.clip(19 + .24 * lum + 107 * metal, 19, 176)
     spc = np.empty_like(rgb)
     spc[:, :, 0] = base * 0.98
     spc[:, :, 1] = base
     spc[:, :, 2] = base * 1.03
     spc[warm] = np.stack([np.clip(base[warm] * 1.28, 0, 238), base[warm] * 0.80, base[warm] * 0.45], 1)
     spc[olive] = np.stack([base[olive] * 0.84, base[olive] * 0.90, base[olive] * 0.68], 1)
-    gloss = np.clip(74.0 + (lum - 25.0) * 1.5 + a * 0.35, 62.0, 225.0)
+    gloss = np.clip(42 + 94 * metal + a * .14, 42, 174)
 
     # ---- emissive: only the two light-strip zones ---------------------------
     ems = np.zeros((512, 512, 4), dtype=np.float32)
