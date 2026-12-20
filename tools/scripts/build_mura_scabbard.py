@@ -133,6 +133,12 @@ def load_scabbard_source(json_path):
         recon = vuv[tri]
         if not np.array_equal(recon, uvc[tl]):
             raise ValueError("%s: per-corner UVs differ from per-vertex UVs" % name)
+        # Blender (OpenGL) UV -> DL1/DirectX UV: V = 1 - V.
+        # The MGR2Blender2MGR importer does v_blender = 1 - v_wmb, so the
+        # exported uvs are GL-style; DL1 samples with row = v*H (same as
+        # transplant.load_mgrr(): UV[:, 1] = 1.0 - UV[:, 1]).  Missing this
+        # flip mirrors the texture vertically (the 2026-12-20 first build bug).
+        vuv[:, 1] = 1.0 - vuv[:, 1]
         P.append(V); N.append(VN); UV.append(vuv); T.append(tri + off)
         obj.append(np.full(len(tri), oi, dtype=np.int32))
         off += len(V)
