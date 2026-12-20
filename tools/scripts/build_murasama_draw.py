@@ -27,72 +27,34 @@ def parts(pack, name):
     return [pack.read_part(i) for i in pack.logical_part_indices(index)]
 
 
-def make_saya(carrier):
-    # Cross-sections in blade coordinates. Hollow mouth, chamfered rails,
-    # raised throat, two retention bands and a sealed tapered shoe.
-    vertices, uv, indices = [], [], []
-    stations = [.168, .19, .25, .37, .485, .60, .70, .79, .87, .97, 1.04, 1.11, 1.134]
-    centres = [.011, .011, .012, .014, .014, .010, .005, -.004, -.012, -.025, -.037, -.049, -.053]
-    profile = [(1, .72), (.65, 1), (-.65, 1), (-1, .72),
-               (-1, -.72), (-.65, -1), (.65, -1), (1, -.72)]
+# Default location of the pl1404 export produced by tools/model/export_pl1404.py.
+# (Workspace temp; copyright geometry stays local and is never committed.)
+DEFAULT_SAYA_JSON = TOOLS.parents[2] / "temp/20261220-saya-rebuild/out/pl1404_meshes.json"
 
-    def ring(y, x, z):
-        c = np.interp(y, stations, centres)
-        return [(a*x, y, c+b*z) for a, b in profile]
 
-    def skin(rows, accent=False):
-        for (y, x, z), (yy, xx, zz) in zip(rows, rows[1:]):
-            p, q = ring(y, x, z), ring(yy, xx, zz)
-            for i in range(8):
-                j = (i+1) % 8
-                k = len(vertices)
-                vertices.extend((p[i], q[i], q[j], p[j]))
-                indices.extend((k, k+1, k+2, k, k+2, k+3))
-                # Sample small patches from installed Murasama grip, hardware and red edge.
-                u, v = (.53, .491) if accent else ((.787, .34) if i % 2 == 0 else (.62, .25))
-                uv.extend(((u,v), (u+.01,v), (u+.01,v+.006), (u,v+.006)))
+def make_saya(carrier, saya_json=None):
+    """Formal Murasama scabbard: MGRR pl1404 saya-0..3 (replaces the v2 octagon tube).
 
-    outer = [(y, .012 if y < .25 else .010, .030 if y < 1.11 else .026) for y in stations]
-    inner = [(y, x-.003, z-.003) for y,x,z in outer]
-    skin(outer)
-    skin(inner[::-1])
-    skin([inner[0], outer[0]])
-    skin([outer[-1], (1.135,.0001,.0001)])
-    for pos, width in [(.168,.031), (.23,.009), (.31,.013), (.485,.012), (1.11,.024)]:
-        x, z = (.015 if pos < .25 else .013), (.034 if pos < 1.11 else .029)
-        skin([(pos,x-.004,z-.005), (pos+.002,x,z),
-              (pos+width-.002,x,z), (pos+width,x-.004,z-.005)])
-        skin([(pos+.003,x+.0004,z+.0004), (pos+.005,x+.0004,z+.0004)], True)
+    Geometry conversion, UV/normal/tangent rebuild and the material-name patch
+    live in tools/scripts/build_mura_scabbard.py; the full texture/ABDM/rpack
+    staging is done by that script.  This wrapper keeps stage() usable on a
+    pre-v2 base (mgr_mura_saya absent) and returns the 5 DL1 mesh parts.
+    """
+    import build_mura_scabbard as bs
 
-    p = np.array(vertices)
-    tex = np.array(uv)
-    idx = np.array(indices, dtype='<u2')
-    n, t, b, _, _ = bm.sanitize_normals_and_tangents(p, np.zeros_like(p), idx, tex)
-    vb = bm.tr.build_vertex_stream(p, n, tex, t, b, weights_mode="carrier")
-    check = bm.validate_dlvertex32_slice(vb, len(p))
-    assert all(check[k] for k in ("pos_finite", "uv_finite", "nrm_unit_ok", "tan_unit_ok", "nt_orthogonal_ok"))
-    p0, p1, p2, old_v, old_i = carrier
-    blade = bm.validate_dlvertex32_slice(old_v, len(old_v)//32)["pos"]
-    blade = blade[blade[:,1] >= stations[0]]
-    assert blade[:,1].max() < stations[-1]
-    assert np.all(np.abs(blade[:,0]) < np.interp(blade[:,1], stations, [row[1] for row in inner]))
-    assert np.all(np.abs(blade[:,2]-np.interp(blade[:,1], stations, centres)) <
-                  np.interp(blade[:,1], stations, [row[2] for row in inner]))
-    img = bm.msh_io.parse_part(bm.msh_io.PART_MESH, p0)
-    decl = bm.hq.parse_vdecls(p0, img)
-    group, = bm.hq.parse_submeshes(p0, img, decl, len(old_v), len(old_i))
-    assert group["stride"] == 32 and group["surf_cnt"] == 2
-    buf = bytearray(p0)
-    low, high = p.min(0), p.max(0)
-    struct.pack_into("<6f", buf, group["node_off"]+0x60, *((high+low)/2), *((high-low)/2))
-    struct.pack_into("<I", buf, group["rg_off"]+0x28, len(p))
-    struct.pack_into("<2I", buf, group["icnt_off"], idx.size, idx.size)
-    bm.hq.patch_unique_name(buf, img, SAYA+".msh")
-    mesh = [bytes(buf), p1, p2, vb, idx.tobytes()*2]
-    for i, part in enumerate(mesh):
-        assert bm.msh_io.parse_part(i, part, 32).to_bytes() == part
-    print("Scabbard:", len(p), "vertices,", len(blade), "blade vertices checked")
-    return mesh
+    src = str(saya_json or DEFAULT_SAYA_JSON)
+    if not Path(src).is_file():
+        raise FileNotFoundError(
+            "pl1404 export JSON not found: %s (run tools/model/export_pl1404.py)" % src)
+    geom = bs.load_scabbard_source(src)
+    parts, info = bs.build_mesh_parts(list(carrier), geom)
+    vm = bs.verify_mesh(parts, geom)
+    if not vm["all_passed"]:
+        raise AssertionError([k for k, v in vm["checks"].items() if not v])
+    print("Scabbard (pl1404):", info["vertex_count"], "vertices,",
+          info["triangle_count"], "triangles;", info["fixed_tangents"], "tangents sanitized")
+    return parts
+
 
 
 def edit_tracks(blobs):

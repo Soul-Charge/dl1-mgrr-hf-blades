@@ -74,16 +74,19 @@
 |---|---|
 | `docs/INSTALL.md` | 面向普通玩家的保姆级安装、按键操作、卸载与常见问题排查指南 |
 | `docs/screenshots/` | DL1 实机运行截图 |
+| `docs/saya-preview/` | 村雨正式刀鞘（MGRR pl1404）离线预览：左右两侧、刀身+刀鞘组合、鞘口/扳机特写、鞘口轴向、鞘尾、贴图四联（从最终 rpack 读回渲染） |
 | `patches/` | 增量脚本补丁（`scripts/*.patch`，8 份标准 unified diff）、纯自研新增音频组（`new_files/`）及中英文本地化增量词条（`texts/newtexts_{cn,en}.json`） |
 | `tools/patcher/` | 零依赖原生 x64 增量容器补丁器（`hf_blades_patcher.cpp`、`build_patcher.ps1`）、一键安装/卸载脚本模板（`templates/`）与 Release 打包器（`make_release_bundle.py`） |
 | `tools/native/` | 原生 x64 C++ DLL 插件源码与 MinGW-w64 构建脚本（`avifil32.dll` 代理、Detour Hook、蓝图共振同调挂钩、村雨拔刀斩状态机、DX11 极简 HUD 与可选 `F8` 调参面板） |
 | `tools/scripts/` | 增量补丁应用器（`apply_patches.py`）、`.pak` 打包/校验（`make_pak.py`、`verify_pak.py`）、本地化表工具（`textsbin.py`）、动画补丁（`patch_anims_rpack.py`）、音频银行构建（`build_audio_csb.py`）与开发机部署脚本（`install_mod.ps1`） |
 | `tools/rp6/` | Chrome Engine 6 RP6L 容器读写、零移位段尾追加与资源包构建（`rpack.py`、`build_release_packs.py`、`rp6_reflect.ps1`） |
 | `tools/msh/` | 世界模与 1P HQ 高模几何移植工具（`msh_io.py`、`transplant.py`、`transplant_hq.py`、`build_murasama.py`） |
+| `tools/model/` | MGRR 原模型 Blender 导出（`export_pl1012.py`、`export_pl1404.py`） |
+| `tools/scripts/`（刀鞘） | 正式村雨刀鞘构建（`build_mura_scabbard.py`：pl1404→DL1 网格 + 新 UV 贴图 + ABDM 材质 + rpack 装配）与离线预览（`render_mura_scabbard_preview.py`） |
 | `tools/tex/` | 纯 NumPy BC1/BC3/DXT5nm 纹理编码与 `ABDM` 材质库补丁（`rp6_tex.py`、`mp_mat.py`、`build_blade_textures.py`） |
 | `tools/fx/` | `FX (0x50)` 无损打包器与双刀刀光/拔刀斩多地图特效生成器（`fx_pack.py`、`build_mgrr_fx_assets.py`、`build_blade_trails.py`） |
 | `tools/ui/` | 256×256 军需官/背包预览图生成与注入（`make_shop_preview.py`） |
-| `research/` | 引擎机制调研底稿、刀光视觉规格与设计定稿 |
+| `research/` | 引擎机制调研底稿、刀光视觉规格与设计定稿；村雨刀鞘资源调查/重构报告、坐标接口、部署校验（2026-12-20） |
 | `dist/mod-entry.txt` | 简要构建、安装与游戏内操作说明 |
 
 ---
