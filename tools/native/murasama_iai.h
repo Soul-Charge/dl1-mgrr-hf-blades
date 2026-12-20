@@ -322,10 +322,13 @@ void FireMurasamaIaiShockwave(void* wmc, void* player) {
 IaiInput g_iaiInput;
 bool g_iaiAllowed = false;
 ULONGLONG g_iaiLastAttack = 0;
+ULONGLONG g_iaiSheatheStart = 0;
+float g_iaiDrawFrame = 0.0f;
 void CancelIai() {
     if (g_iaiChargeSfxPlaying) PlaySoundA(nullptr, nullptr, 0);
     g_iaiChargeSfxPlaying = false;
     g_iaiSwingActive = false;
+    g_iaiSheatheStart = 0;
     g_iaiInput.cancel();
 }
 
@@ -337,11 +340,18 @@ void TickIaiInput(void* player, int blade, ULONGLONG now) {
     if (!g_iaiAllowed) {
         CancelIai();
         g_iaiInput = {};
+        MuraScabbard::Tick(player, false, false, 0.0f);
         return;
     }
     if (now - g_iaiLastAttack > 250 && (g_iaiInput.phase == IaiInput::Armed ||
-            g_iaiInput.phase == IaiInput::Pending || g_iaiSwingActive)) CancelIai();
+            g_iaiInput.phase == IaiInput::Pending || g_iaiInput.phase == IaiInput::Released || g_iaiSwingActive)) CancelIai();
     g_iaiInput.poll(now, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
+    const bool holding = g_iaiInput.phase == IaiInput::Armed;
+    const bool drawing = g_iaiInput.phase == IaiInput::Released && g_iaiDrawFrame < 5.2f;
+    // Seat the last 12 cm as the left hand settles into the 120 ms guard blend.
+    float u = holding ? std::min(1.0f, float(now - g_iaiSheatheStart) / 120.0f) : 1.0f;
+    float slide = 0.12f * (1.0f - u*u*(3.0f-2.0f*u));
+    MuraScabbard::Tick(player, holding, drawing, slide);
 }
 
 void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
@@ -349,6 +359,7 @@ void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
     g_iaiLastAttack = now;
     if (!g_iaiInput.windup(now, !loop && self->curFrame <= 0.001f)) return;
     g_iaiSwingActive = false;
+    g_iaiSheatheStart = now;
     g_iaiChargeSfxPlaying = true;
     PlayMurasamaIaiSfx(true);
     LogMsg("Murasama Iai Charge confirmed (%llu ms)", now - g_iaiInput.start);
@@ -378,6 +389,7 @@ bool HandleMurasamaIaiAnimUpdate(AnimTrackInstance* self, const char* trackName,
     if (!ContainsCI(trackName, "_empty")) return false;
     const auto now = GetTickCount64();
     g_iaiLastAttack = now;
+    g_iaiDrawFrame = self->curFrame;
     if (g_iaiInput.release()) {
 
         g_iaiChargeSfxPlaying = false;

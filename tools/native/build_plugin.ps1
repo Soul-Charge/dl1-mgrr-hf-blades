@@ -9,6 +9,7 @@ Write-Host "[BUILD] Using compiler: $gxx"
 
 & $gxx -O2 -std=c++17 -D_WIN32_WINNT=0x0601 -Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type -shared `
     (Join-Path $srcDir "dllmain.cpp") `
+    (Join-Path $srcDir "mura_scabbard.cpp") `
     (Join-Path $srcDir "game_hooks.cpp") `
     (Join-Path $srcDir "overlay_dx11.cpp") `
     (Join-Path $srcDir "avifil32.def") `

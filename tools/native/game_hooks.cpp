@@ -1,5 +1,6 @@
 #include "game_hooks.h"
 #include "iai_input.h"
+#include "mura_scabbard.h"
 #include "config.h"
 #include "detour64.h"
 #include "overlay_dx11.h"
@@ -1207,6 +1208,7 @@ bool Install() {
     }
     g_engineBase = reinterpret_cast<uintptr_t>(hEng);
     g_gameBase = reinterpret_cast<uintptr_t>(hGame);
+    MuraScabbard::Init(g_engineBase, g_gameBase);
     LogMsg("Modules found: engine=0x%llX gamedll=0x%llX",
            static_cast<unsigned long long>(g_engineBase),
            static_cast<unsigned long long>(g_gameBase));
