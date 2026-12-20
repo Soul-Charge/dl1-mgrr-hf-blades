@@ -1,7 +1,5 @@
 #pragma once
-// Murasama Iai Slash v4:
-// - Rock-steady bottom-left hidden sheath hold (0.002x loop freeze after fx5=1)
-// - Strict 1-for-1 state latch (g_iaiChargeArmedLatch): 1x charge SFX, 1x -10 battery, 1x slash SFX, 1x shockwave
+// Confirm a hold once before applying Iai effects.
 // - 360-deg live Ragdoll knockdown (2-pass DamageType_Push=20 + DamageType_Cut=1, preserving exact Force=240.0 & UpLift=0.0)
 
 struct IaiVec3 {
@@ -55,11 +53,6 @@ bool                 g_iaiChargeSfxPlaying = false;
 void*                g_lastMuraWmc = nullptr;
 int                  g_iaiShockwavePass = 0;       // 0=inactive, 1=Ragdoll Push (0 dmg), 2=Cut Damage
 bool                 g_iaiTargetInRagdoll = false; // prevents double Force impulse in Pass 2
-
-// Strict 1-for-1 state machine latch
-bool                 g_iaiInChargeState = false;
-bool                 g_iaiChargeArmedLatch = false;
-ULONGLONG            g_iaiLastChargeTickMs = 0;
 
 bool                 g_iaiSwingActive = false;
 uint32_t             g_iaiSwingId = 0;
@@ -193,8 +186,6 @@ void UninstallMurasamaIai() {
     g_iaiShockwavePass = 0;
     g_iaiTargetInRagdoll = false;
     g_iaiSwingActive = false;
-    g_iaiInChargeState = false;
-    g_iaiChargeArmedLatch = false;
     g_iaiChargeSfxPlaying = false;
     g_sfxIaiChargeWav.clear();
     g_sfxIaiSlashWav.clear();
@@ -328,67 +319,67 @@ void FireMurasamaIaiShockwave(void* wmc, void* player) {
            g_iaiSwingId, radius, dmgScale, g_cfg.murasamaIaiForce, hits.count, affected);
 }
 
-// Freeze ch_*_loop rock-steady at bottom-left hidden sheath pose after firing fx5=1 (rel=0.20)
-bool HandleMurasamaIaiChargeLoop(AnimTrackInstance* self, const char* trackName) {
-    if (!g_cfg.murasamaIaiEnabled) return false;
-    if (!ContainsCI(trackName, "melee_attack_ch_") || !ContainsCI(trackName, "_loop")) {
-        return false;
-    }
-    g_iaiLastChargeTickMs = GetTickCount64();
-    float startF = self->seqTrack->startF;
-    float relFrame = (self->curFrame >= startF - 0.1f) ? (self->curFrame - startF) : self->curFrame;
-    if (relFrame < 0.0f) relFrame = 0.0f;
+IaiInput g_iaiInput;
+bool g_iaiAllowed = false;
+ULONGLONG g_iaiLastAttack = 0;
+void CancelIai() {
+    if (g_iaiChargeSfxPlaying) PlaySoundA(nullptr, nullptr, 0);
+    g_iaiChargeSfxPlaying = false;
+    g_iaiSwingActive = false;
+    g_iaiInput.cancel();
+}
 
-    // Advance past fx5=1 (rel=0.20) in ~2 frames to spawn charge FX, then freeze at 0.002x!
-    self->speedMul = (relFrame < 0.30f) ? 1.0f : 0.002f;
+void TickIaiInput(void* player, int blade, ULONGLONG now) {
+    DWORD pid = 0;
+    if (blade == 2) GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    g_iaiAllowed = player && blade == 2 && g_cfg.murasamaIaiEnabled &&
+                   pid == GetCurrentProcessId() && !IsInAnyGameMenu();
+    if (!g_iaiAllowed) {
+        CancelIai();
+        g_iaiInput = {};
+        return;
+    }
+    if (now - g_iaiLastAttack > 250 && (g_iaiInput.phase == IaiInput::Armed ||
+            g_iaiInput.phase == IaiInput::Pending || g_iaiSwingActive)) CancelIai();
+    g_iaiInput.poll(now, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
+}
+
+void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
+    const auto now = GetTickCount64();
+    g_iaiLastAttack = now;
+    if (!g_iaiInput.windup(now, !loop && self->curFrame <= 0.001f)) return;
+    g_iaiSwingActive = false;
+    g_iaiChargeSfxPlaying = true;
+    PlayMurasamaIaiSfx(true);
+    LogMsg("Murasama Iai Charge confirmed (%llu ms)", now - g_iaiInput.start);
+}
+
+bool HandleMurasamaIaiChargeLoop(AnimTrackInstance* self, const char* name) {
+    if (!g_iaiAllowed || !ContainsCI(name, "fpp_mgrmura_melee_attack_ch_") ||
+        !ContainsCI(name, "_loop")) return false;
+    ObserveIaiWindup(self, true);
+    if (g_iaiInput.phase != IaiInput::Armed) return false;
+    self->speedMul = self->curFrame < 0.30f ? 1.0f : 0.002f;
     return true;
 }
 
 bool HandleMurasamaIaiAnimUpdate(AnimTrackInstance* self, const char* trackName, float baseMul) {
-    if (!g_cfg.murasamaIaiEnabled) return false;
-
-    // Any non-charge melee attack resets the charge latch cleanly
+    if (!g_iaiAllowed || !ContainsCI(trackName, "fpp_mgrmura_melee_attack_")) return false;
+    // Outgoing recovery tracks overlap the next attack. Never let them reset a new hold.
+    if (ContainsCI(trackName, "_rest")) return false;
     if (!ContainsCI(trackName, "melee_attack_ch_")) {
-        g_iaiInChargeState = false;
-        g_iaiChargeArmedLatch = false;
-        if (g_iaiChargeSfxPlaying) {
-            PlaySoundA(nullptr, nullptr, 0);
-            g_iaiChargeSfxPlaying = false;
-        }
+        if (ContainsCI(trackName, "_empty") && self->curFrame <= 0.001f) CancelIai();
         return false;
     }
-
-    ULONGLONG now = GetTickCount64();
-
-    // 1. Charge windup (ch_*_begin): arm latch & play charge SFX STRICTLY ONCE per hold!
     if (ContainsCI(trackName, "_begin")) {
-        if (!g_iaiInChargeState || (now - g_iaiLastChargeTickMs > 250)) {
-            g_iaiInChargeState = true;
-            g_iaiChargeArmedLatch = true;
-            g_iaiSwingActive = false;
-            g_iaiChargeSfxPlaying = true;
-            PlayMurasamaIaiSfx(true);
-            LogMsg("Murasama Iai Charge BEGIN (latch armed)");
-        }
-        g_iaiLastChargeTickMs = now;
+        ObserveIaiWindup(self, false);
         return false;
     }
+    if (!ContainsCI(trackName, "_empty")) return false;
+    const auto now = GetTickCount64();
+    g_iaiLastAttack = now;
+    if (g_iaiInput.release()) {
 
-    // 2. Recovery (_rest): clear charge state so next hold re-arms cleanly
-    if (ContainsCI(trackName, "_rest")) {
-        g_iaiInChargeState = false;
-        g_iaiChargeArmedLatch = false;
-        return false;
-    }
-
-    // 3. Charge release (ch_*_empty): consume latch STRICTLY ONCE => 1x -10 battery, 1x slash SFX!
-    if (!ContainsCI(trackName, "_empty")) {
-        return false;
-    }
-
-    if (g_iaiChargeArmedLatch) {
-        g_iaiChargeArmedLatch = false;
-        g_iaiInChargeState = false;
         g_iaiChargeSfxPlaying = false;
         ++g_iaiSwingId;
         g_iaiSwingActive = false;
