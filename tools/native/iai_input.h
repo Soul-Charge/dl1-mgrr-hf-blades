@@ -15,7 +15,8 @@ struct IaiInput {
             press = now;
             if (phase != Armed) phase = Idle;
         }
-        if (!held && down && mouse && phase == Pending && now - start < threshold)
+        // A key-up sample cannot prove the button was held at the threshold.
+        if (!held && down && mouse && phase == Pending)
             phase = Cancelled;
         down = held;
     }

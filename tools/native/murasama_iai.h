@@ -357,6 +357,10 @@ void TickIaiInput(void* player, int blade, ULONGLONG now) {
 void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
     const auto now = GetTickCount64();
     g_iaiLastAttack = now;
+    // Animation callbacks can fall between the 16 ms input polls.
+    if (g_iaiInput.mouse && g_iaiInput.phase == IaiInput::Pending &&
+        now - g_iaiInput.start >= IaiInput::threshold && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000))
+        g_iaiInput.poll(now, false);
     if (!g_iaiInput.windup(now, !loop && self->curFrame <= 0.001f)) return;
     g_iaiSwingActive = false;
     g_iaiSheatheStart = now;

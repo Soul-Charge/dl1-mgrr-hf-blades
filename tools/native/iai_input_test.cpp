@@ -23,6 +23,14 @@ int main() {
         input.cancel();
         assert(!input.release());
     }
+    for (auto observedUp : {150u, 166u}) {
+        IaiInput tap;
+        tap.poll(1000,true);
+        assert(!tap.windup(1000,true));
+        tap.poll(1000+observedUp,false);
+        assert(!tap.windup(1000+observedUp,false));
+        assert(!tap.release());
+    }
     IaiInput controller;
     assert(!controller.windup(1000, true));
     assert(controller.windup(1150, false));
