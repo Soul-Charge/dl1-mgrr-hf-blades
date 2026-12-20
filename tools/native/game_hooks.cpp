@@ -635,6 +635,74 @@ void TryStartBladeMode(void* player) {
     SetStatusToast("BLADE MODE ACTIVATED [ARMOR PIERCE]", 2000);
 }
 
+// Temporary swing diagnostics. Buffer during attacks so file I/O cannot stall a swing.
+struct SwingTrace {
+    SRWLOCK lock = SRWLOCK_INIT;
+    char rows[65536]{};
+    size_t used = 0;
+    ULONGLONG last = 0, pressed = 0;
+    bool enabled = false, full = false;
+    struct Sample { const SeqTrack* track; ULONGLONG time; float frame; } recent[8]{};
+
+    template<class... Args>
+    void add(ULONGLONG now, const char* fmt, Args... args) {
+        last = now;
+        if (full) return;
+        const size_t room = sizeof(rows) - used;
+        const int n = std::snprintf(rows + used, room, fmt, args...);
+        if (n < 0 || static_cast<size_t>(n) >= room) {
+            rows[used] = 0;
+            full = true;
+        } else {
+            used += n;
+        }
+    }
+
+    void tick(ULONGLONG now, int blade) {
+        DWORD pid = 0;
+        if (blade) GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        const bool active = blade && pid == GetCurrentProcessId() && !IsInAnyGameMenu();
+        const bool down = active && (GetAsyncKeyState(VK_LBUTTON) & 0x8000);
+        if (!TryAcquireSRWLockExclusive(&lock)) return;
+        enabled = active;
+        if (down && !pressed) {
+            pressed = now;
+            add(now, "%llu LMB down blade=%d\n", now, blade);
+        } else if (!down && pressed) {
+            add(now, "%llu LMB %s sampled_ms=%llu\n", now, active ? "up" : "cancel", now - pressed);
+            pressed = 0;
+        }
+        if (used && !pressed && now >= last + 650) {
+            LogMsg("SWING TRACE (ms, pre-update frame)%s\n%s", full ? " TRUNCATED" : "", rows);
+            used = 0;
+            full = false;
+        }
+        ReleaseSRWLockExclusive(&lock);
+    }
+
+    void sample(const AnimTrackInstance* a, float dt) {
+        const auto* seq = a->seqTrack;
+        if (!ContainsCI(seq->name, "fpp_") || !ContainsCI(seq->name, "melee_attack")) return;
+        if (!TryAcquireSRWLockExclusive(&lock)) return;
+        if (enabled) {
+            const auto now = GetTickCount64();
+            auto* slot = &recent[0];
+            for (auto& entry : recent) {
+                if (entry.track == seq) { slot = &entry; break; }
+                if (entry.time < slot->time) slot = &entry;
+            }
+            if (slot->track != seq || now >= slot->time + 15 || a->curFrame < slot->frame) {
+                *slot = {seq, now, a->curFrame};
+                add(now, "%llu %.96s f=%.3f [%.2f..%.2f] fps=%.1f mul=%.3f dt=%.4f\n",
+                    now, seq->name, a->curFrame, seq->startF, seq->endF, seq->fps, a->speedMul, dt);
+            }
+        }
+        ReleaseSRWLockExclusive(&lock);
+    }
+};
+SwingTrace g_swingTrace;
+
+
 void TickMainThread() {
     static thread_local bool inTick = false;
     if (inTick) return;
@@ -646,6 +714,7 @@ void TickMainThread() {
     void* player = GetLocalPlayer();
     if (!player) {
         g_state.activeBladeType = 0;
+        g_swingTrace.tick(now, 0);
         if (g_state.bladeModeActive) EndBladeMode("no local player");
         inTick = false;
         return;
@@ -661,6 +730,7 @@ void TickMainThread() {
         g_prevEquippedBladeType = btype;
     }
     g_state.activeBladeType = btype;
+    g_swingTrace.tick(now, btype);
 
     // Refresh battery display periodically when holding our blades
     if (btype != 0 && (now - g_lastBatQueryMs >= 300 || g_state.cachedBatteries < 0)) {
@@ -845,6 +915,7 @@ void __fastcall Hook_AnimTrackInstance_Update(AnimTrackInstance* self, float dt)
 
         if (bladeTrackType != 0) {
             if (bladeTrackType == 2 && HandleMurasamaIaiChargeLoop(self, name)) {
+                g_swingTrace.sample(self, dt);
                 g_detourAnimUpdate.Original<FnAnimUpdate>()(self, dt);
                 return;
             }
@@ -864,6 +935,7 @@ void __fastcall Hook_AnimTrackInstance_Update(AnimTrackInstance* self, float dt)
                     }
                 }
             }
+            g_swingTrace.sample(self, dt);
         }
     }
 
