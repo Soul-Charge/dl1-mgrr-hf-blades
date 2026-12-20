@@ -104,15 +104,15 @@ def edit_tracks(blobs):
             continue
         f = list(track.fields)
         if track.name.endswith("_begin"):
-            # Preserve neutral right-hand stance until the 150 ms hold threshold.
-            # The loop already contains both charge FX; never emit them on a tap.
-            track.anm_name = STAND
-            f[7:9] = [0., f[6]*.150]
+            # Use the same guard for entry and hold. The native gate and
+            # charge FX remain delayed until the 150 ms windup completes.
+            track.anm_name = HOLD
+            f[5:9] = [.15, 30., 0., 4.5]
             track.events = b""
             f[12] = 0
         elif track.name.endswith("_loop"):
             track.anm_name = HOLD
-            f[7:9] = [0., .8]
+            f[5:9] = [.10, 30., 0., 10.]
         elif track.name.endswith("_empty"):
             track.anm_name = DRAW
         else:
@@ -145,7 +145,8 @@ def stage(src, out, is_mesh):
             else:
                 ids = pack.logical_part_indices(existing)
                 assert len(ids) == len(blobs)
-                replacements.update(zip(ids, blobs))
+                if parts(pack, name) != blobs:
+                    replacements.update(zip(ids, blobs))
     target = out / src.name
     if target.exists() or src.resolve() == target.resolve():
         raise FileExistsError(target)
@@ -175,7 +176,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("data", type=Path)
     ap.add_argument("out", type=Path)
+    ap.add_argument("--animations-only", action="store_true")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     for name in ("common_anims_PC.rpack", "common_meshes_PC.rpack"):
-        stage(args.data/name, args.out, name.startswith("common_meshes"))
+        if not args.animations_only or name.startswith("common_anims"):
+            stage(args.data/name, args.out, name.startswith("common_meshes"))

@@ -357,9 +357,9 @@ bool ModelValid(void* model) {
     return IsReadablePtr(model, 0x30) && InGameModule(*static_cast<void**>(model));
 }
 
-void* WeaponModel(void* player, void*& anim) {
+void* WeaponModel(void* player) {
     if (!IsReadablePtr(player, 0x340)) return nullptr;
-    anim = InterfaceResult(static_cast<uint8_t*>(player)+0x330, 1);
+    void* anim = InterfaceResult(static_cast<uint8_t*>(player)+0x330, 1);
     if (!IsReadablePtr(anim, 0x1038)) return nullptr;
     for (int off : {0x1020, 0x1028}) {
         void* mdl = *reinterpret_cast<void**>(static_cast<uint8_t*>(anim)+off);
@@ -436,8 +436,8 @@ void Init(uintptr_t engineBase, uintptr_t gameBase) {
            (g_api.getMeshColor && g_api.setMeshColor) ? 1 : 0);
 }
 
-void Tick(void* player, bool holding, bool drawing, float slideOutMeters) {
-    if (!g_api.ready || (!holding && !drawing && !g_st.attachedWpnModel && player)) return;
+void Tick(void* player, bool equipped, bool holding, float slideOutMeters) {
+    if (!g_api.ready || (!holding && !g_st.attachedWpnModel && player)) return;
 
     if (!IsReadablePtr(player, 0x60)) {
         if (g_st.spawnedLevel != nullptr) {
@@ -454,12 +454,21 @@ void Tick(void* player, bool holding, bool drawing, float slideOutMeters) {
         return;
     }
 
-    if (!holding && !drawing) {
-        if (g_st.attachedWpnModel) HideAndDetachIfAlive();
+    // A slash only changes visibility. Never modify the scene hierarchy
+    // from the release animation or repeatedly detach between holds.
+    if (!equipped) {
+        HideAndDetachIfAlive();
         return;
     }
-    void* anim = nullptr;
-    void* wpnModel = WeaponModel(player, anim);
+    if (!holding) {
+        if (g_st.renderingEnabled && IsScabbardAlive()) {
+            g_api.enableRendering(GsToModel(g_st.scabbardGs), false);
+            g_st.renderingEnabled = false;
+            LogMsg("[Scabbard1P] hidden, weapon parent retained");
+        }
+        return;
+    }
+    void* wpnModel = WeaponModel(player);
     if (!wpnModel) {
         HideAndDetachIfAlive();
         return;
@@ -478,29 +487,6 @@ void Tick(void* player, bool holding, bool drawing, float slideOutMeters) {
     void* scModel = GsToModel(g_st.scabbardGs);
     void* scCtrl  = GsToCtrl(g_st.scabbardGs);
     void* wpnCtrl = ModelToCtrl(wpnModel);
-
-    // During release the right arm sweeps out of the fixed left-hand pose.
-    // Keep the sheath in the FPP rig's reference frame, never on the moving edge.
-    if (drawing) {
-        if (!g_st.renderingEnabled || g_st.attachedWpnModel != wpnModel) {
-            HideAndDetachIfAlive();
-            return;
-        }
-        void* rig = InterfaceResult(static_cast<uint8_t*>(anim)+0x40, 2);
-        if (!ModelValid(rig) || rig == wpnModel) {
-            HideAndDetachIfAlive();
-            return;
-        }
-        void* parent = g_api.getParent(scCtrl);
-        if (parent == wpnCtrl) {
-            g_api.detachFromParent(scCtrl, true);
-            g_api.attachChild(ModelToCtrl(rig), scCtrl, true);
-            g_st.hasIdentityXform = false;
-        } else if (parent != ModelToCtrl(rig)) {
-            HideAndDetachIfAlive();
-        }
-        return;
-    }
 
     bool needAttach = (g_st.attachedWpnModel != wpnModel);
     if (!needAttach && g_api.getParent && g_api.getParent(scCtrl) != wpnCtrl) {
@@ -531,6 +517,7 @@ void Tick(void* player, bool holding, bool drawing, float slideOutMeters) {
         g_api.enableRendering(scModel, true);
         g_api.enableShadows(scModel, false);
         g_st.renderingEnabled = true;
+        LogMsg("[Scabbard1P] guard visible");
     }
 }
 
