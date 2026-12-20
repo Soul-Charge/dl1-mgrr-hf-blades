@@ -1,6 +1,8 @@
 #include "overlay_dx11.h"
 #include "config.h"
 #include "game_hooks.h"
+#include "iai_fx.h"
+#include <atomic>
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -162,6 +164,7 @@ bool g_mouseJustPressed = false;
 bool g_menuKeyWasDown = false;
 
 std::vector<Vertex2D> g_verts;
+std::atomic<ULONGLONG> g_ignition{0};
 
 void PushQuad(float x, float y, float w, float h, float r, float g, float b, float a) {
     if (g_verts.size() + 6 > MAX_VERTS) return;
@@ -481,9 +484,15 @@ void HandleKeyboardMenuNav(MenuRow* rows, int rowCount) {
     prevUp = up; prevDown = down; prevLeft = left; prevRight = right; prevEnter = enter;
 }
 
-void BuildUI() {
+void BuildUI(ULONGLONG ignition) {
     g_verts.clear();
     ULONGLONG nowMs = GetTickCount64();
+    if (ignition && nowMs - ignition < IaiFx::duration) {
+        IaiFx::draw(unsigned(nowMs-ignition), g_screenW, g_screenH, unsigned(ignition),
+            [](float x,float y,float r,float g,float b,float a) {
+                g_verts.push_back({x,y,r,g,b,a});
+            });
+    }
 
     // Update live mouse cursor coords & click state from Win32 when menu open
     if (g_menuOpen && g_hwnd) {
@@ -847,11 +856,14 @@ void RenderOverlay(IDXGISwapChain* sc) {
 
     bool hasToast = g_state.statusMsg[0] && GetTickCount64() < g_state.statusMsgUntilMs;
     bool hasHud = g_cfg.showHudWhenHoldingBlade && (g_state.activeBladeType != 0 || g_state.bladeModeActive);
-    if (!g_menuOpen && !hasHud && !hasToast) return;
+    auto ignition = g_ignition.load(std::memory_order_relaxed);
+    if (g_menuOpen || g_state.uiMenuActive || g_state.activeBladeType != 2 ||
+        GetTickCount64()-ignition >= IaiFx::duration) ignition = 0;
+    if (!g_menuOpen && !hasHud && !hasToast && !ignition) return;
 
     if (!InitD3DResources(sc)) return;
 
-    BuildUI();
+    BuildUI(ignition);
     if (g_verts.empty()) return;
 
     // Backup minimal DX11 state
@@ -955,6 +967,9 @@ HRESULT STDMETHODCALLTYPE Hook_ResizeBuffers(IDXGISwapChain* sc, UINT count, UIN
 } // namespace
 
 namespace OverlayDX11 {
+void IgniteIai() {
+    g_ignition.store(GetTickCount64(), std::memory_order_relaxed);
+}
 
 bool Install() {
     if (!g_cfg.enableOverlay) {

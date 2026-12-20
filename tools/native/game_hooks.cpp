@@ -4,6 +4,7 @@
 #include "config.h"
 #include "detour64.h"
 #include "overlay_dx11.h"
+#include "iai_audio.h"
 
 #include <algorithm>
 #include <atomic>

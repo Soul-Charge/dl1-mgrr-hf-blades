@@ -118,12 +118,15 @@ void LoadMurasamaIaiSfx() {
     float vol = (g_cfg.bladeModeSfxVolume > 0.05f) ? g_cfg.bladeModeSfxVolume : 0.75f;
     bool okChg = LoadScaledWavFile(chgPath, vol, g_sfxIaiChargeWav);
     bool okSls = LoadScaledWavFile(slsPath, vol, g_sfxIaiSlashWav);
+    bool mixed = okSls && IaiAudio::mix(g_sfxIaiSlashWav, vol);
+    LogMsg("Iai ignition mix: %s", mixed ? "ready" : "use original");
     LogMsg("Murasama Iai SFX loaded: charge=%s (%zu B) slash=%s (%zu B)",
            okChg ? "OK" : "MISSING", g_sfxIaiChargeWav.size(),
            okSls ? "OK" : "MISSING", g_sfxIaiSlashWav.size());
 }
 
 void PlayMurasamaIaiSfx(bool isCharge) {
+    if (!isCharge) OverlayDX11::IgniteIai();
     if (g_cfg.bladeModeSfxVolume <= 0.001f) return;
     const auto& buf = isCharge ? g_sfxIaiChargeWav : g_sfxIaiSlashWav;
     if (buf.empty()) return;
