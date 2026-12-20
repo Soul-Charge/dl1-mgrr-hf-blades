@@ -114,12 +114,11 @@ def load_scabbard_source(json_path):
     if missing:
         raise ValueError("source JSON is missing objects: %r" % missing)
 
-    P, N, UV, T, obj = [], [], [], [], []
+    P, UV, T, obj = [], [], [], []
     off = 0
     for oi, name in enumerate(SRC_OBJECTS):
         o = by[name]
         V = np.asarray(o["vertices"], dtype=np.float64)
-        VN = np.asarray(o["vertex_normals"], dtype=np.float64)
         uvc = np.asarray(o["uvs"], dtype=np.float64).reshape(-1, 2)
         tl = np.asarray(o["triangle_loops"], dtype=np.int64).reshape(-1, 3)
         tri = np.asarray(o["triangles"], dtype=np.int64)
@@ -139,11 +138,11 @@ def load_scabbard_source(json_path):
         # transplant.load_mgrr(): UV[:, 1] = 1.0 - UV[:, 1]).  Missing this
         # flip mirrors the texture vertically (the 2026-12-20 first build bug).
         vuv[:, 1] = 1.0 - vuv[:, 1]
-        P.append(V); N.append(VN); UV.append(vuv); T.append(tri + off)
+        P.append(V); UV.append(vuv); T.append(tri + off)
         obj.append(np.full(len(tri), oi, dtype=np.int32))
         off += len(V)
 
-    P = np.concatenate(P); N = np.concatenate(N); UV = np.concatenate(UV)
+    P = np.concatenate(P); UV = np.concatenate(UV)
     T = np.concatenate(T); obj = np.concatenate(obj)
     stats = {"source_vertices": int(len(P)), "source_triangles": int(len(T))}
 
@@ -153,25 +152,17 @@ def load_scabbard_source(json_path):
     area = 0.5 * np.linalg.norm(np.cross(e1, e2), axis=1)
     bad = (area < 1e-10) | (T[:, 0] == T[:, 1]) | (T[:, 1] == T[:, 2]) | (T[:, 0] == T[:, 2])
     stats["dropped_degenerate_triangles"] = int(bad.sum())
-    P_tri = T[~bad]; T = T[~bad]; obj = obj[~bad]
-    del P_tri
-
-    # Fix mixed winding: make every triangle's winding agree with its vertex
-    # normals (the Blender import of pl1404 keeps the source winding, which is
-    # inconsistent for ~30% of faces).  DL1 is single-sided for these meshes.
-    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
-    fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
-    tri_n = (N[T[:, 0]] + N[T[:, 1]] + N[T[:, 2]]) / 3.0
-    flip = np.einsum("ij,ij->i", tri_n, fn) < 0.0
-    stats["flipped_winding_triangles"] = int(flip.sum())
-    T[flip] = T[flip][:, [0, 2, 1]]
+    # Preserve source winding. Imported split normals disagree with adjacent
+    # faces on the grip and must never determine individual face order.
+    T = T[~bad]; obj = obj[~bad]
+    stats["flipped_winding_triangles"] = 0
 
     # Compacting: drop vertices that are no longer referenced (none expected).
     used = np.unique(T)
     if len(used) != len(P):
         remap = np.full(len(P), -1, dtype=np.int64)
         remap[used] = np.arange(len(used))
-        P = P[used]; N = N[used]; UV = UV[used]; T = remap[T]
+        P = P[used]; UV = UV[used]; T = remap[T]
     stats["clean_vertices"] = int(len(P)); stats["clean_triangles"] = int(len(T))
     stats["dropped_orphan_vertices"] = int(stats["source_vertices"] - len(P))
 
@@ -183,7 +174,6 @@ def load_scabbard_source(json_path):
     P2[:, 0] = -SCALE * (P[:, 0] - SRC_MOUTH_X)
     P2[:, 1] = DL1_TSUBA_Y + (P[:, 1] - SRC_MOUTH_Y) * SCALE
     P2[:, 2] = Z_OFFSET - (P[:, 2] - SRC_MOUTH_Z) * SCALE
-    N2 = np.column_stack([-N[:, 0], N[:, 1], -N[:, 2]])
 
     # Roll cross sections about the curved centreline, keeping the blade
     # and its cutting edge unchanged. Midpoints of measured blade and tube
@@ -194,15 +184,15 @@ def load_scabbard_source(json_path):
                -13.7, -21.1, -30.2, -40.8, -47.8, -52.6, -56.2]
     y = P2[:, 1] * 1000
     axis = np.interp(y, stations, centres)
-    slope = np.interp(y, stations, np.gradient(centres, stations))
     P2[:, 0] *= -1
     P2[:, 2] = 0.002 * axis - P2[:, 2]
     # Allow for the reversed rake of the closed end.
     P2[:, 1] += .009 * np.clip((y - 1000) / 100, 0, 1)
-    N2[:, 0] *= -1
-    N2[:, 1] += 2 * slope * N2[:, 2]
-    N2[(y > 1000) & (y < 1100), 1] /= 1.09
-    N2[:, 2] *= -1
+    # Area-weighted normals on final geometry. Keep split vertices for hard edges.
+    face = np.cross(P2[T[:, 1]] - P2[T[:, 0]], P2[T[:, 2]] - P2[T[:, 0]])
+    N2 = np.zeros_like(P2)
+    for corner in T.T:
+        np.add.at(N2, corner, face)
     N2 /= np.maximum(np.linalg.norm(N2, axis=1, keepdims=True), 1e-12)
 
     stats["transform"] = {
@@ -285,6 +275,18 @@ def build_mesh_parts(template_parts, geom):
     return parts, info
 
 
+def winding_conflicts(pos, tri):
+    # Weld only for validation (10 micrometre grid). A two-face edge
+    # must be traversed once in each direction, including across UV seams.
+    _, ids = np.unique(pos.astype(np.float64).round(5), axis=0, return_inverse=True)
+    faces = ids.reshape(-1)[tri]
+    edges = np.column_stack((faces.ravel(), np.roll(faces, -1, axis=1).ravel()))
+    _, groups, counts = np.unique(np.sort(edges, axis=1), axis=0,
+                                  return_inverse=True, return_counts=True)
+    forward = np.bincount(groups.reshape(-1), weights=edges[:, 0] < edges[:, 1])
+    return int(np.count_nonzero((counts == 2) & (forward != 1)))
+
+
 def verify_mesh(parts, geom):
     p0, p1, p2, p3, p4 = parts
     img = msh_io.parse_part(msh_io.PART_MESH, p0)
@@ -296,6 +298,7 @@ def verify_mesh(parts, geom):
     s0 = np.frombuffer(p4, dtype="<u2", count=g["icnts"][0]).astype(np.int64)
     s1 = np.frombuffer(p4, dtype="<u2", count=g["icnts"][1], offset=g["icnts"][0] * 2).astype(np.int64)
     tri = s0.reshape(-1, 3)
+    conflicts = winding_conflicts(P_dec, tri)
     used = np.unique(s0)
     e1 = P_dec[tri[:, 1]] - P_dec[tri[:, 0]]
     e2 = P_dec[tri[:, 2]] - P_dec[tri[:, 0]]
@@ -304,6 +307,8 @@ def verify_mesh(parts, geom):
     mats = [n for _, n in img.material_names]
     org = np.array(g["bounds"][:3]); half = np.array(g["bounds"][3:6])
     checks = {
+        "consistent_winding": conflicts == 0,
+        "source_indices_both_surfaces": np.array_equal(s0, s1) and np.array_equal(tri, geom["T"]),
         "name_is_mgr_mura_saya_msh": name == SAYA + ".msh",
         "material_names_renamed": all((SAYA + s + ".mat") in mats for s in MAT_SUFFIXES),
         "old_blade_material_names_absent": all(("mgr_hf_murasama" + s + ".mat") not in mats for s in MAT_SUFFIXES),
@@ -330,6 +335,7 @@ def verify_mesh(parts, geom):
     }
     return {
         "checks": checks, "all_passed": bool(all(checks.values())),
+        "winding_conflicts": conflicts,
         "vertex_count": int(g["v_cnt"]), "index_count": int(g["icnts"][0]),
         "triangle_count": int(len(tri)), "material_names": mats,
         "bbox_min": [round(float(x), 6) for x in P_dec.min(0)],
