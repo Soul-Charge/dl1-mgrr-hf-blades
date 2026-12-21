@@ -15,6 +15,7 @@ import build_yamato_anims as poses
 
 SAYA = "mgr_mura_saya"
 HOLD = "m_fpp_mgrmura_hold"
+READY = "m_fpp_mgrmura_ready"
 DRAW = "m_fpp_mgrmura_draw"
 STAND = "m_fpp_baseball_stand"
 SWING = "m_fpp_baseball_dwattacks"
@@ -57,6 +58,29 @@ def make_saya(carrier, saya_json=None):
 
 
 
+# Left grip solved in the FPP skeleton's local rotations. The palm centre
+# is 218 mm along the blade, just behind the mouth. Keep the same grip
+# throughout the transition so the sheath never chases the right hand.
+LEFT_GRIP = {
+    "l_clavicle": (.42344396, .62904320, -.15821755),
+    "l_upperarm": (-.16746643, -.06909957, -.19283259),
+    "l_forearm": (-.18026514, -.51873425, -.03339034),
+    "l_hand": (-.46261120, -.07546011, -.13102243),
+    "l_handholder": (.62719791, -.11403016, .59418375, .08417921, .19623179, -.02600663),
+}
+
+
+def grip_pose(source):
+    # Same static ANM2 layout checked by the shared stand reader.
+    poses._parse_stand_reference(source)
+    hashes = struct.unpack_from("<80I", source, 0x20)
+    out = bytearray(source)
+    for name, values in LEFT_GRIP.items():
+        idx = hashes.index(poses._bone_hash41(name))
+        struct.pack_into(f"<{len(values)}f", out, 0x190 + idx * 36, *values)
+    return bytes(out)
+
+
 def edit_tracks(blobs):
     script = anim.parse_animscript(*blobs)
     assert list(anim.serialize_animscript(script)) == blobs
@@ -70,13 +94,14 @@ def edit_tracks(blobs):
             # Keep the standing grip for the 150 ms decision window so the
             # blade cannot start moving toward the left hip before a tap.
             # The sustained loop owns the guard pose and charge FX.
-            track.anm_name = STAND
+            track.anm_name = READY
             f[5:9] = [.15, 30., 0., 4.5]
             track.events = b""
             f[12] = 0
         elif track.name.endswith("_loop"):
             track.anm_name = HOLD
-            f[5:9] = [.10, 30., 0., 10.]
+            # Six frames for the right arm to settle, before parking at 8.
+            f[5:9] = [.20, 30., 0., 10.]
         elif track.name.endswith("_empty"):
             track.anm_name = DRAW
         else:
@@ -95,7 +120,9 @@ def stage(src, out, is_mesh):
         if is_mesh:
             new[SAYA] = ("mgr_hf_murasama", make_saya(parts(pack, "mgr_hf_murasama")))
         else:
-            hold = poses.build_low_iaido_idle_anm2(parts(pack, STAND)[0])
+            stand = parts(pack, STAND)[0]
+            new[READY] = (STAND, [grip_pose(stand)])
+            hold = grip_pose(poses.build_low_iaido_idle_anm2(stand))
             draw = poses.strip_anm2_camera_bones(parts(pack, SWING)[0], poses._parse_stand_reference(hold))
             new[HOLD], new[DRAW] = (STAND, [hold]), (SWING, [draw])
             for table in ("anims_player", "anims_player_man_all"):

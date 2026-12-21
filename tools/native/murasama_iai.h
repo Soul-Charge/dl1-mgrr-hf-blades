@@ -325,13 +325,11 @@ void FireMurasamaIaiShockwave(void* wmc, void* player) {
 IaiInput g_iaiInput;
 bool g_iaiAllowed = false;
 ULONGLONG g_iaiLastAttack = 0;
-ULONGLONG g_iaiSheatheStart = 0;
 bool g_iaiLoopSeen = false;
 void CancelIai() {
     if (g_iaiChargeSfxPlaying) PlaySoundA(nullptr, nullptr, 0);
     g_iaiChargeSfxPlaying = false;
     g_iaiSwingActive = false;
-    g_iaiSheatheStart = 0;
     g_iaiInput.cancel();
 }
 
@@ -343,7 +341,7 @@ void TickIaiInput(void* player, int blade, ULONGLONG now) {
     if (!g_iaiAllowed) {
         CancelIai();
         g_iaiInput = {};
-        MuraScabbard::Tick(player, blade == 2, false, 0.0f);
+        MuraScabbard::Tick(player, blade == 2, false);
         return;
     }
     if (now - g_iaiLastAttack > 250 && (g_iaiInput.phase == IaiInput::Armed ||
@@ -351,10 +349,7 @@ void TickIaiInput(void* player, int blade, ULONGLONG now) {
     g_iaiInput.poll(now, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
     const bool holding = g_iaiInput.phase == IaiInput::Armed;
 
-    // Seat the last 12 cm as the left hand settles into the 120 ms guard blend.
-    float u = holding ? std::min(1.0f, float(now - g_iaiSheatheStart) / 120.0f) : 1.0f;
-    float slide = 0.12f * (1.0f - u*u*(3.0f-2.0f*u));
-    MuraScabbard::Tick(player, true, holding, slide);
+    MuraScabbard::Tick(player, true, holding);
 }
 
 void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
@@ -366,7 +361,8 @@ void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
         g_iaiInput.poll(now, false);
     if (!g_iaiInput.windup(now, !loop && self->curFrame <= 0.001f)) return;
     g_iaiSwingActive = false;
-    g_iaiSheatheStart = now;
+    // Show the sheath before the first guard update, not a poll later.
+    MuraScabbard::Tick(GetLocalPlayer(), true, true);
     g_iaiLoopSeen = false;
     g_iaiChargeSfxPlaying = true;
     PlayMurasamaIaiSfx(true);
@@ -397,13 +393,17 @@ bool HandleMurasamaIaiAnimUpdate(AnimTrackInstance* self, const char* trackName,
     }
     if (ContainsCI(trackName, "_begin")) {
         ObserveIaiWindup(self, false);
-        return false;
+        // The 4.5-frame decision window follows the real input threshold.
+        // Never accelerate into the guard on a tap, even in blade mode.
+        self->speedMul = 1.0f;
+        return true;
     }
     if (!ContainsCI(trackName, "_empty")) return false;
     const auto now = GetTickCount64();
     g_iaiLastAttack = now;
 
     if (g_iaiInput.release()) {
+        MuraScabbard::Tick(GetLocalPlayer(), true, false);
         LogMsg("Iai release start loopSeen=%d", int(g_iaiLoopSeen));
 
         g_iaiChargeSfxPlaying = false;

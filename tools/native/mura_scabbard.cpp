@@ -9,7 +9,6 @@
 namespace MuraScabbard {
 namespace {
 struct TtlString { char* ptr; uint32_t len, cap; };
-struct Vec3 { float x, y, z; };
 
 // Verified Dying Light 1 (Steam 1.55 x64) gamedll_x64_rwdi.dll RVAs
 constexpr uintptr_t kRvaModelObjectRtti = 0x01CC50C0; // CRTTI global for "ModelObject"
@@ -36,15 +35,13 @@ using FnEnableElemPhysics  = bool         (__fastcall*)(void* iModel, int elemId
 using FnGetMeshColor       = const float* (__fastcall*)(const void* iModel, uint32_t idx);
 using FnSetMeshColor       = void         (__fastcall*)(void* iModel, uint32_t idx, const float* vec4Ptr);
 
-using FnAttachChild        = void         (__fastcall*)(void* parentCtrl, void* childCtrl, bool keepWorld);
+using FnAttachElement        = void         (__fastcall*)(void* model, void* childCtrl, int element, bool keepWorld);
 using FnDetachFromParent   = void         (__fastcall*)(void* iCtrl, bool keepWorld);
 using FnGetParent          = void*        (__fastcall*)(const void* iCtrl);
 using FnGetFlags           = uint32_t     (__fastcall*)(const void* iCtrl);
 using FnSetFlag            = void         (__fastcall*)(void* iCtrl, uint32_t flags);
 using FnClearFlag          = void         (__fastcall*)(void* iCtrl, uint32_t flags);
 using FnSetLocalXform      = void         (__fastcall*)(void* iCtrl, const float* mtx34Ptr);
-using FnSetLocalPosition   = void         (__fastcall*)(void* iCtrl, const Vec3* pos);
-using FnSetLocalScale      = void         (__fastcall*)(void* iCtrl, const Vec3* scale);
 
 using FnGameMalloc         = void*        (__cdecl*)(size_t);
 using FnGameFree           = void         (__cdecl*)(void*);
@@ -79,26 +76,22 @@ struct ScabbardApi {
     FnGetMeshColor      getMeshColor      = nullptr;
     FnSetMeshColor      setMeshColor      = nullptr;
 
-    FnAttachChild       attachChild       = nullptr;
+    FnAttachElement       attachElement       = nullptr;
     FnDetachFromParent  detachFromParent  = nullptr;
     FnGetParent         getParent         = nullptr;
     FnGetFlags          getFlags          = nullptr;
     FnSetFlag           setFlag           = nullptr;
     FnClearFlag         clearFlag         = nullptr;
     FnSetLocalXform     setLocalXform     = nullptr;
-    FnSetLocalPosition  setLocalPosition  = nullptr;
-    FnSetLocalScale     setLocalScale     = nullptr;
 };
 
 struct ScabbardState {
     void*    spawnedLevel       = nullptr;
     void*    scabbardGs         = nullptr;
-    void*    attachedWpnModel   = nullptr;
+    void*    attachedRig   = nullptr;
     bool     renderingEnabled   = false;
     bool     spawnFailedOnLevel = false;
 
-    bool     hasIdentityXform   = false;
-    float    lastSlideOutMeters = -999.0f;
     uint32_t lastFlags          = 0;
     bool     hasSyncedColor     = false;
     float    lastMeshColor[4]   = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -159,11 +152,9 @@ struct ScopedGameTtlString {
 void ResetLevelHandles(void* newLevel) {
     g_st.spawnedLevel       = newLevel;
     g_st.scabbardGs         = nullptr;
-    g_st.attachedWpnModel   = nullptr;
+    g_st.attachedRig   = nullptr;
     g_st.renderingEnabled   = false;
     g_st.spawnFailedOnLevel = false;
-    g_st.hasIdentityXform   = false;
-    g_st.lastSlideOutMeters = -999.0f;
     g_st.lastFlags          = 0;
     g_st.hasSyncedColor     = false;
 }
@@ -183,7 +174,7 @@ void HideAndDetachIfAlive() {
     if (!IsScabbardAlive()) {
         if (g_st.scabbardGs != nullptr) {
             g_st.scabbardGs       = nullptr;
-            g_st.attachedWpnModel = nullptr;
+            g_st.attachedRig = nullptr;
             g_st.renderingEnabled = false;
         }
         return;
@@ -196,14 +187,12 @@ void HideAndDetachIfAlive() {
         g_api.enableShadows(scModel, false);
         g_st.renderingEnabled = false;
     }
-    if (g_st.attachedWpnModel != nullptr && g_api.detachFromParent) {
+    if (g_st.attachedRig != nullptr && g_api.detachFromParent) {
         void* curParent = g_api.getParent ? g_api.getParent(scCtrl) : nullptr;
         if (IsReadablePtr(curParent, 0x20)) {
             g_api.detachFromParent(scCtrl, false);
         }
-        g_st.attachedWpnModel   = nullptr;
-        g_st.hasIdentityXform   = false;
-        g_st.lastSlideOutMeters = -999.0f;
+        g_st.attachedRig   = nullptr;
     }
 }
 
@@ -243,10 +232,8 @@ bool SpawnScabbardForLevel(void* level) {
     }
 
     g_st.scabbardGs         = gsObj;
-    g_st.attachedWpnModel   = nullptr;
+    g_st.attachedRig   = nullptr;
     g_st.renderingEnabled   = false;
-    g_st.hasIdentityXform   = false;
-    g_st.lastSlideOutMeters = -999.0f;
     g_st.lastFlags          = 0;
     g_st.hasSyncedColor     = false;
     LogMsg("[Scabbard1P] Spawned native non-serializable ModelObject=%p (gs=%p elems=%d)",
@@ -261,45 +248,6 @@ bool FloatArrayNearEqual(const float* a, const float* b, int n, float eps = 1e-4
         }
     }
     return true;
-}
-
-void ApplyCoaxialLocalTransform(void* scCtrl, float slideOutMeters, bool forceResetBasis) {
-    float clampedSlide = std::isfinite(slideOutMeters)
-        ? std::max(-0.05f, std::min(0.45f, slideOutMeters))
-        : 0.0f;
-
-    if (forceResetBasis || !g_st.hasIdentityXform) {
-        const float identMtx34[12] = {
-            1.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 1.0f, 0.0f, clampedSlide,
-            0.0f, 0.0f, 1.0f, 0.0f,
-        };
-        if (g_api.setLocalXform) {
-            g_api.setLocalXform(scCtrl, identMtx34);
-        }
-        if (g_api.setLocalScale) {
-            const Vec3 unitScale{1.0f, 1.0f, 1.0f};
-            g_api.setLocalScale(scCtrl, &unitScale);
-        }
-        g_st.hasIdentityXform   = true;
-        g_st.lastSlideOutMeters = clampedSlide;
-        return;
-    }
-
-    if (std::fabs(clampedSlide - g_st.lastSlideOutMeters) > 1e-4f) {
-        if (g_api.setLocalPosition) {
-            const Vec3 localPos{0.0f, clampedSlide, 0.0f};
-            g_api.setLocalPosition(scCtrl, &localPos);
-        } else if (g_api.setLocalXform) {
-            const float slideMtx34[12] = {
-                1.0f, 0.0f, 0.0f, 0.0f,
-                0.0f, 1.0f, 0.0f, clampedSlide,
-                0.0f, 0.0f, 1.0f, 0.0f,
-            };
-            g_api.setLocalXform(scCtrl, slideMtx34);
-        }
-        g_st.lastSlideOutMeters = clampedSlide;
-    }
 }
 
 void SyncRenderFlagsAndColorFromWeapon(void* scModel, void* scCtrl, void* wpnModel, bool forceApply) {
@@ -357,10 +305,12 @@ bool ModelValid(void* model) {
     return IsReadablePtr(model, 0x30) && InGameModule(*static_cast<void**>(model));
 }
 
-void* WeaponModel(void* player) {
+void* WeaponModel(void* player, void*& rig) {
     if (!IsReadablePtr(player, 0x340)) return nullptr;
     void* anim = InterfaceResult(static_cast<uint8_t*>(player)+0x330, 1);
     if (!IsReadablePtr(anim, 0x1038)) return nullptr;
+    rig = InterfaceResult(static_cast<uint8_t*>(anim)+0x40, 2);
+    if (!ModelValid(rig)) return nullptr;
     for (int off : {0x1020, 0x1028}) {
         void* mdl = *reinterpret_cast<void**>(static_cast<uint8_t*>(anim)+off);
         if (!ModelValid(mdl)) continue;
@@ -406,15 +356,13 @@ void Init(uintptr_t engineBase, uintptr_t gameBase) {
     g_api.getMeshColor      = reinterpret_cast<FnGetMeshColor>(bindEng("?GetMeshColor@IModelObject@@QEBAAEBVvec4@@I@Z"));
     g_api.setMeshColor      = reinterpret_cast<FnSetMeshColor>(bindEng("?SetMeshColor@IModelObject@@QEAAXIAEBVvec4@@@Z"));
 
-    g_api.attachChild       = reinterpret_cast<FnAttachChild>(bindEng("?AttachChild@IControlObject@@QEAAXPEAV1@_N@Z"));
+    g_api.attachElement       = reinterpret_cast<FnAttachElement>(bindEng("?AttachChildToMeshElement@IModelObject@@QEAAXPEAVIControlObject@@H_N@Z"));
     g_api.detachFromParent  = reinterpret_cast<FnDetachFromParent>(bindEng("?DetachFromParent@IControlObject@@QEAAX_N@Z"));
     g_api.getParent         = reinterpret_cast<FnGetParent>(bindEng("?GetParent@IControlObject@@QEBAPEAV1@XZ"));
     g_api.getFlags          = reinterpret_cast<FnGetFlags>(bindEng("?GetFlags@IControlObject@@QEBA?AW4TYPE@COFlags@@XZ"));
     g_api.setFlag           = reinterpret_cast<FnSetFlag>(bindEng("?SetFlag@IControlObject@@QEAAXW4TYPE@COFlags@@@Z"));
     g_api.clearFlag         = reinterpret_cast<FnClearFlag>(bindEng("?ClearFlag@IControlObject@@QEAAXW4TYPE@COFlags@@@Z"));
     g_api.setLocalXform     = reinterpret_cast<FnSetLocalXform>(bindEng("?SetLocalXform@IControlObject@@QEAAXAEBVmtx34@@@Z"));
-    g_api.setLocalPosition  = reinterpret_cast<FnSetLocalPosition>(bindEng("?SetLocalPosition@IControlObject@@QEAAXAEBVvec3@@@Z"));
-    g_api.setLocalScale     = reinterpret_cast<FnSetLocalScale>(bindEng("?SetLocalScale@IControlObject@@QEAAXAEBVvec3@@@Z"));
 
     g_api.modelRtti  = reinterpret_cast<const void*>(gameBase + kRvaModelObjectRtti);
     g_api.gameMalloc = *reinterpret_cast<FnGameMalloc*>(gameBase + kRvaGameIatMalloc);
@@ -425,19 +373,17 @@ void Init(uintptr_t engineBase, uintptr_t gameBase) {
     g_api.ready = (g_api.element && g_api.hidden && g_api.getParent && g_api.getLevel && g_api.isLoading && g_api.createObject &&
                    g_api.setSerializable && g_api.initObject && g_api.activateOnModule &&
                    g_api.setMeshName && g_api.enableRendering && g_api.enableShadows &&
-                   g_api.attachChild && g_api.detachFromParent &&
+                   g_api.attachElement && g_api.detachFromParent &&
                    g_api.getFlags && g_api.setFlag && g_api.clearFlag &&
                    g_api.setLocalXform && g_api.modelRtti && g_api.gameMalloc && g_api.gameFree);
 
-    LogMsg("[Scabbard1P] Init (same-origin wpnModel lock): ready=%d localPos=%d localScale=%d meshColor=%d",
+    LogMsg("[Scabbard1P] Init (left grip): ready=%d meshColor=%d",
            g_api.ready ? 1 : 0,
-           g_api.setLocalPosition ? 1 : 0,
-           g_api.setLocalScale ? 1 : 0,
            (g_api.getMeshColor && g_api.setMeshColor) ? 1 : 0);
 }
 
-void Tick(void* player, bool equipped, bool holding, float slideOutMeters) {
-    if (!g_api.ready || (!holding && !g_st.attachedWpnModel && player)) return;
+void Tick(void* player, bool equipped, bool holding) {
+    if (!g_api.ready || (!holding && !g_st.attachedRig && player)) return;
 
     if (!IsReadablePtr(player, 0x60)) {
         if (g_st.spawnedLevel != nullptr) {
@@ -464,19 +410,20 @@ void Tick(void* player, bool equipped, bool holding, float slideOutMeters) {
         if (g_st.renderingEnabled && IsScabbardAlive()) {
             g_api.enableRendering(GsToModel(g_st.scabbardGs), false);
             g_st.renderingEnabled = false;
-            LogMsg("[Scabbard1P] hidden, weapon parent retained");
+            LogMsg("[Scabbard1P] hidden, left grip retained");
         }
         return;
     }
-    void* wpnModel = WeaponModel(player);
-    if (!wpnModel) {
+    void* rig = nullptr;
+    void* wpnModel = WeaponModel(player, rig);
+    if (!wpnModel || rig == wpnModel) {
         HideAndDetachIfAlive();
         return;
     }
 
     if (!IsScabbardAlive()) {
         g_st.scabbardGs       = nullptr;
-        g_st.attachedWpnModel = nullptr;
+        g_st.attachedRig = nullptr;
         if (g_st.spawnFailedOnLevel) return;
         if (!SpawnScabbardForLevel(level)) {
             g_st.spawnFailedOnLevel = true;
@@ -486,33 +433,28 @@ void Tick(void* player, bool equipped, bool holding, float slideOutMeters) {
 
     void* scModel = GsToModel(g_st.scabbardGs);
     void* scCtrl  = GsToCtrl(g_st.scabbardGs);
-    void* wpnCtrl = ModelToCtrl(wpnModel);
-
-    bool needAttach = (g_st.attachedWpnModel != wpnModel);
-    if (!needAttach && g_api.getParent && g_api.getParent(scCtrl) != wpnCtrl) {
-        needAttach = true;
+    // The FPP arm owns the sheath. The blade supplies only colour and flags.
+    // Never transfer the sheath to the weapon when a grip is unavailable.
+    if (g_st.attachedRig != rig || !g_api.getParent(scCtrl)) {
+        HideAndDetachIfAlive();
+        int hand = g_api.element(rig, "l_hand");
+        if (hand < 0) hand = g_api.element(rig, "L_Hand");
+        if (hand < 0) hand = g_api.element(rig, "Bip01 L Hand");
+        if (hand < 0) return;
+        // Local left holder from LEFT_GRIP multiplied by the inverse of
+        // the Murasama mesh holder. No animated offset in sheath space.
+        alignas(16) static constexpr float grip[12] = {
+             .05399642f, -.18888100f,  .98051433f,  .08417921f,
+            -.00012767f, -.98194816f, -.18915017f,  .19623179f,
+             .99854112f,  .01008826f, -.05304580f, -.02600663f,
+        };
+        g_api.attachElement(rig, scCtrl, hand, false);
+        if (!g_api.getParent(scCtrl)) return;
+        g_api.setLocalXform(scCtrl, grip);
+        g_st.attachedRig = rig;
+        LogMsg("[Scabbard1P] attached to left hand %d", hand);
     }
-
-    if (needAttach) {
-        if (g_st.attachedWpnModel != nullptr && g_api.detachFromParent) {
-            void* curParent = g_api.getParent ? g_api.getParent(scCtrl) : nullptr;
-            if (IsReadablePtr(curParent, 0x20)) {
-                g_api.detachFromParent(scCtrl, false);
-            }
-        }
-        ApplyCoaxialLocalTransform(scCtrl, slideOutMeters, true);
-        g_api.attachChild(wpnCtrl, scCtrl, false);
-        ApplyCoaxialLocalTransform(scCtrl, slideOutMeters, true);
-        SyncRenderFlagsAndColorFromWeapon(scModel, scCtrl, wpnModel, true);
-
-        g_st.attachedWpnModel = wpnModel;
-        LogMsg("[Scabbard1P] Locked onto 1P wpnModel=%p (ctrl=%p) wpnFlags=0x%08X",
-               wpnModel, wpnCtrl, g_st.lastFlags);
-    } else {
-        ApplyCoaxialLocalTransform(scCtrl, slideOutMeters, false);
-        SyncRenderFlagsAndColorFromWeapon(scModel, scCtrl, wpnModel, false);
-    }
-
+    SyncRenderFlagsAndColorFromWeapon(scModel, scCtrl, wpnModel, !g_st.renderingEnabled);
     if (!g_st.renderingEnabled) {
         g_api.enableRendering(scModel, true);
         g_api.enableShadows(scModel, false);

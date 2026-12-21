@@ -3,5 +3,5 @@
 
 namespace MuraScabbard {
 void Init(uintptr_t engineBase, uintptr_t gameBase);
-void Tick(void* player, bool equipped, bool holding, float slide);
+void Tick(void* player, bool equipped, bool holding);
 }
