@@ -353,6 +353,31 @@ void TickIaiInput(void* player, int blade, ULONGLONG now) {
     MuraScabbard::Tick(player, true, holding, true);
 }
 
+void RecoverIaiMenuOnWindup(AnimTrackInstance* self, const char* name, float dt) {
+    if (!ContainsCI(name, "fpp_mgrmura_melee_attack_ch_")) return;
+    const bool begin = ContainsCI(name, "_begin");
+    const bool loop = ContainsCI(name, "_loop");
+    if (!begin && !loop) return;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    const bool gameplay = dt > 0 && g_cfg.murasamaIaiEnabled &&
+        pid == GetCurrentProcessId() && !OverlayDX11::IsMenuOpen();
+    const auto now = GetTickCount64();
+    const bool held = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    if (!g_iaiMenuRecovery.observe(self, self->curFrame, begin, loop, now,
+                                  g_lastCursorShow, gameplay, held)) return;
+    void* player = GetLocalPlayer();
+    if (!player || GetWeaponBladeType(GetEquippedWeapon(player)) != 2) return;
+
+    // Keep the original threshold even when the main input poll was throttled
+    // or cancelled while waiting for proof of animation progress.
+    const auto began = g_iaiMenuRecovery.began;
+    SetUiMenuState(false, "Iai windup advanced");
+    TickIaiInput(player, 2, now);
+    if (!g_iaiAllowed) return;
+    g_iaiInput.resumeWindup(began, held);
+}
+
 void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
     const auto now = GetTickCount64();
     g_iaiLastAttack = now;
@@ -455,8 +480,8 @@ bool HandleMurasamaIaiAnimUpdate(AnimTrackInstance* self, const char* trackName,
     }
 
     // Fire 360-deg horizontal stagger+damage shockwave STRICTLY ONCE per g_iaiSwingId
-    if (g_iaiShockwaveFiredId != g_iaiSwingId && relFrame >= 5.2f) {
-        g_iaiShockwaveFiredId = g_iaiSwingId;
+    if (ClaimIaiShockwave(g_iaiSwingId, g_iaiShockwaveFiredId, relFrame,
+                          IsValidPtr(g_lastMuraWmc))) {
         LogMsg("Iai shockwave enter #%u", g_iaiSwingId);
         void* player = GetLocalPlayer();
         FireMurasamaIaiShockwave(g_lastMuraWmc, player);

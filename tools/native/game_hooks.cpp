@@ -111,8 +111,12 @@ FnUiCursorHideB g_origUiCursorHideB = nullptr;
 FnUiCursorHide g_origUiCursorHide = nullptr;
 FnUiCursorHide g_origUiCursorBaseHide = nullptr;
 bool g_uiCursorVtblHooked = false;
+ULONGLONG g_lastCursorShow = 0;
+IaiMenuRecovery g_iaiMenuRecovery;
 
 void SetUiMenuState(bool active, const char* src) {
+    if (active) g_lastCursorShow = GetTickCount64();
+    g_iaiMenuRecovery = {};
     if (g_state.uiMenuActive != active) {
         g_state.uiMenuActive = active;
         LogMsg("UI Menu state -> %s (%s)", active ? "OPEN" : "CLOSED", src);
@@ -851,6 +855,8 @@ void __fastcall Hook_AnimTrackInstance_Update(AnimTrackInstance* self, float dt)
         }
 
         if (bladeTrackType != 0) {
+            if (bladeTrackType == 2 && g_state.uiMenuActive)
+                RecoverIaiMenuOnWindup(self, name, dt);
             if (bladeTrackType == 2 && HandleMurasamaIaiChargeLoop(self, name)) {
                 g_detourAnimUpdate.Original<FnAnimUpdate>()(self, dt);
                 return;
