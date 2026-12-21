@@ -1,0 +1,451 @@
+// Adapted from DL1-ModDev Yamato, Copyright (c) 2026 DL1-ModDev Contributors (MIT).
+#include "mura_scabbard.h"
+#include "config.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace MuraScabbard {
+namespace {
+struct TtlString { char* ptr; uint32_t len, cap; };
+
+// Verified Dying Light 1 (Steam 1.55 x64) gamedll_x64_rwdi.dll RVAs
+constexpr uintptr_t kRvaModelObjectRtti = 0x01CC50C0; // CRTTI global for "ModelObject"
+constexpr uintptr_t kRvaGameIatMalloc   = 0x0137A3D8; // gamedll CRT malloc
+constexpr uintptr_t kRvaGameIatFree     = 0x0137A3D0; // gamedll CRT free
+
+// Verified engine_x64_rwdi.dll exported signatures & x64 calling conventions
+using FnGetLevel           = void*        (__fastcall*)(void* iGsObj);
+using FnIsLoading          = bool         (__fastcall*)(void* iLevel);
+using FnIsDestroyed        = bool         (__fastcall*)(const void* iGsObj);
+using FnIsDestroying       = bool         (__fastcall*)(const void* iGsObj);
+using FnCreateObject       = void*        (__fastcall*)(void* parentGs, const void* rtti, bool replicated, const TtlString* name);
+using FnSetSerializable    = void         (__fastcall*)(void* iGsObj, bool serializable);
+using FnInitObject         = void         (__fastcall*)(void* iGsObj, void* parentGs);
+using FnActivateOnModule   = void         (__fastcall*)(void* iGsObj);
+
+using FnSetMeshName        = void         (__fastcall*)(void* iModel, const TtlString* meshName);
+using FnGetElementsNumber  = int          (__fastcall*)(const void* iModel);
+using FnEnableRendering    = void         (__fastcall*)(void* iModel, bool enable);
+using FnEnableShadows      = void         (__fastcall*)(void* iModel, bool enable);
+using FnEnableCollElem     = bool         (__fastcall*)(void* iModel, int elemIdx, bool enable);
+using FnEnableTraceColl    = bool         (__fastcall*)(void* iModel, int elemIdx, bool enable);
+using FnEnableElemPhysics  = bool         (__fastcall*)(void* iModel, int elemIdx, bool enable, bool reset);
+using FnGetMeshColor       = const float* (__fastcall*)(const void* iModel, uint32_t idx);
+using FnSetMeshColor       = void         (__fastcall*)(void* iModel, uint32_t idx, const float* vec4Ptr);
+
+using FnAttachElement        = void         (__fastcall*)(void* model, void* childCtrl, int element, bool keepWorld);
+using FnGetParent          = void*        (__fastcall*)(const void* iCtrl);
+using FnGetFlags           = uint32_t     (__fastcall*)(const void* iCtrl);
+using FnSetFlag            = void         (__fastcall*)(void* iCtrl, uint32_t flags);
+using FnClearFlag          = void         (__fastcall*)(void* iCtrl, uint32_t flags);
+using FnSetLocalXform      = void         (__fastcall*)(void* iCtrl, const float* mtx34Ptr);
+
+using FnGameMalloc         = void*        (__cdecl*)(size_t);
+using FnGameFree           = void         (__cdecl*)(void*);
+
+struct ScabbardApi {
+    int (__fastcall* element)(void*, const char*) = nullptr;
+    bool (__fastcall* hidden)(void*, int) = nullptr;
+    uintptr_t          engineBase        = 0;
+    uintptr_t          gameBase          = 0;
+    bool               ready             = false;
+
+    const void*        modelRtti         = nullptr;
+    FnGameMalloc       gameMalloc        = nullptr;
+    FnGameFree         gameFree          = nullptr;
+
+    FnGetLevel          getLevel          = nullptr;
+    FnIsLoading         isLoading         = nullptr;
+    FnIsDestroyed       isDestroyed       = nullptr;
+    FnIsDestroying      isDestroying      = nullptr;
+    FnCreateObject      createObject      = nullptr;
+    FnSetSerializable   setSerializable   = nullptr;
+    FnInitObject        initObject        = nullptr;
+    FnActivateOnModule  activateOnModule  = nullptr;
+
+    FnSetMeshName       setMeshName       = nullptr;
+    FnGetElementsNumber getElementsNumber = nullptr;
+    FnEnableRendering   enableRendering   = nullptr;
+    FnEnableShadows     enableShadows     = nullptr;
+    FnEnableCollElem    enableCollElem    = nullptr;
+    FnEnableTraceColl   enableTraceColl   = nullptr;
+    FnEnableElemPhysics enableElemPhysics = nullptr;
+    FnGetMeshColor      getMeshColor      = nullptr;
+    FnSetMeshColor      setMeshColor      = nullptr;
+
+    FnAttachElement       attachElement       = nullptr;
+    FnGetParent         getParent         = nullptr;
+    FnGetFlags          getFlags          = nullptr;
+    FnSetFlag           setFlag           = nullptr;
+    FnClearFlag         clearFlag         = nullptr;
+    FnSetLocalXform     setLocalXform     = nullptr;
+};
+
+struct ScabbardState {
+    void*    spawnedLevel       = nullptr;
+    void*    scabbardGs         = nullptr;
+    void*    attachedRig   = nullptr;
+    bool     renderingEnabled   = false;
+    ULONGLONG retryAfter        = 0;
+    bool     hasSyncedColor     = false;
+    float    lastMeshColor[4]   = {1.0f, 1.0f, 1.0f, 1.0f};
+};
+
+ScabbardApi   g_api;
+ScabbardState g_st;
+
+inline bool IsValidPtr(const void* p) {
+    uintptr_t v = reinterpret_cast<uintptr_t>(p);
+    return v >= 0x10000ull && v < 0x00007FFFFFFFFFFFull;
+}
+
+inline bool IsReadablePtr(const void* p, size_t bytes = sizeof(void*)) {
+    if (!IsValidPtr(p)) return false;
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (!VirtualQuery(p, &mbi, sizeof(mbi))) return false;
+    if (mbi.State != MEM_COMMIT) return false;
+    DWORD prot = mbi.Protect & 0xFFu;
+    if (prot == PAGE_NOACCESS || (mbi.Protect & PAGE_GUARD)) return false;
+    uintptr_t endReq = reinterpret_cast<uintptr_t>(p) + bytes;
+    uintptr_t endReg = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+    return endReq <= endReg;
+}
+
+// Multiple inheritance layout verified in gamedll_x64_rwdi.dll:
+//   base + 0x00 = IModelObject*
+//   base + 0x18 = IControlObject*
+//   base + 0x28 = IGSObject* (returned by CreateObject)
+inline void* GsToModel(void* gsObj)   { return reinterpret_cast<uint8_t*>(gsObj) - 0x28; }
+inline void* GsToCtrl(void* gsObj)    { return reinterpret_cast<uint8_t*>(gsObj) - 0x10; }
+inline void* ModelToCtrl(void* model) { return reinterpret_cast<uint8_t*>(model) + 0x18; }
+
+struct ScopedGameTtlString {
+    TtlString str{nullptr, 0, 0};
+
+    explicit ScopedGameTtlString(const char* s) {
+        if (!s || !g_api.gameMalloc) return;
+        size_t len = std::strlen(s);
+        char* buf = static_cast<char*>(g_api.gameMalloc(len + 1));
+        if (!buf) return;
+        std::memcpy(buf, s, len + 1);
+        str.ptr = buf;
+        str.len = static_cast<uint32_t>(len);
+        str.cap = static_cast<uint32_t>(len + 1);
+    }
+
+    ~ScopedGameTtlString() {
+        if (str.ptr && g_api.gameFree) {
+            g_api.gameFree(str.ptr);
+        }
+        str = {nullptr, 0, 0};
+    }
+
+    bool Valid() const { return str.ptr != nullptr; }
+};
+
+void ResetLevelHandles(void* newLevel) {
+    g_st.spawnedLevel       = newLevel;
+    g_st.scabbardGs         = nullptr;
+    g_st.attachedRig   = nullptr;
+    g_st.renderingEnabled   = false;
+    g_st.retryAfter         = 0;
+    g_st.hasSyncedColor     = false;
+}
+
+bool IsScabbardAlive() {
+    if (!IsValidPtr(g_st.scabbardGs)) return false;
+    void* iModel = GsToModel(g_st.scabbardGs);
+    if (!IsReadablePtr(iModel, 0x38)) return false;
+    void* engGs = *reinterpret_cast<void* const*>(reinterpret_cast<const uint8_t*>(g_st.scabbardGs) + 0x08);
+    if (!IsReadablePtr(engGs, 0x20)) return false;
+    if (g_api.isDestroyed && g_api.isDestroyed(g_st.scabbardGs)) return false;
+    if (g_api.isDestroying && g_api.isDestroying(g_st.scabbardGs)) return false;
+    return true;
+}
+
+// An unequip can run inside the engine's hierarchy update. Detaching here
+// crashed on throws. Leave ownership and teardown to the level.
+void HideIfVisible() {
+    if (!g_st.renderingEnabled) return;
+    if (!IsScabbardAlive()) {
+        ResetLevelHandles(g_st.spawnedLevel);
+        return;
+    }
+    g_api.enableRendering(GsToModel(g_st.scabbardGs), false);
+    g_st.renderingEnabled = false;
+    LogMsg("[Scabbard1P] hidden, left grip retained");
+}
+
+bool SpawnScabbardForLevel(void* level) {
+    if (!g_api.ready || !IsValidPtr(level)) return false;
+
+    ScopedGameTtlString ttlMesh("mgr_mura_saya.msh");
+    if (!ttlMesh.Valid()) return false;
+    void* levelGs = reinterpret_cast<uint8_t*>(level) + 0x10;
+    void* gsObj = g_api.createObject(levelGs, g_api.modelRtti, false, nullptr);
+    if (!IsValidPtr(gsObj)) {
+        LogMsg("[Scabbard1P] CreateObject(ModelObject) failed");
+        return false;
+    }
+
+    void* scModel = GsToModel(gsObj);
+    // CRITICAL: mark non-serializable so runtime 1P scabbard NEVER touches .sav!
+    g_api.setSerializable(gsObj, false);
+
+    g_api.setMeshName(scModel, &ttlMesh.str);
+
+    g_api.initObject(gsObj, levelGs);
+    g_api.activateOnModule(gsObj);
+
+    // Start hidden and shadow-free with zero physics/raycast collision across all elements
+    g_api.enableRendering(scModel, false);
+    g_api.enableShadows(scModel, false);
+    int numElems = g_api.getElementsNumber ? g_api.getElementsNumber(scModel) : 1;
+    if (numElems <= 0 || numElems > 64) numElems = 1;
+    for (int i = 0; i < numElems; ++i) {
+        if (g_api.enableElemPhysics) g_api.enableElemPhysics(scModel, i, false, false);
+        if (g_api.enableCollElem)    g_api.enableCollElem(scModel, i, false);
+        if (g_api.enableTraceColl)   g_api.enableTraceColl(scModel, i, false);
+    }
+
+    g_st.scabbardGs         = gsObj;
+    g_st.attachedRig   = nullptr;
+    g_st.renderingEnabled   = false;
+    g_st.hasSyncedColor     = false;
+    LogMsg("[Scabbard1P] Spawned native non-serializable ModelObject=%p (gs=%p elems=%d)",
+           scModel, gsObj, numElems);
+    return true;
+}
+
+bool FloatArrayNearEqual(const float* a, const float* b, int n, float eps = 1e-4f) {
+    for (int i = 0; i < n; ++i) {
+        if (!std::isfinite(a[i]) || !std::isfinite(b[i]) || std::fabs(a[i] - b[i]) > eps) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void SyncRenderFlagsAndColorFromWeapon(void* scModel, void* scCtrl, void* wpnModel, bool forceApply) {
+    if (!IsReadablePtr(wpnModel, 0x30)) return;
+    void* wpnCtrl = ModelToCtrl(wpnModel);
+
+    // Synchronize only first-person render bits. Never overwrite hierarchy
+    // state with weapon flags. The engine can change the target independently.
+    if (g_api.getFlags && g_api.setFlag && g_api.clearFlag) {
+        constexpr uint32_t mask = 0x80u | 0x58000u | 0x100000u;
+        const auto desired = (g_api.getFlags(wpnCtrl) & mask) | 0x80u;
+        const auto current = g_api.getFlags(scCtrl) & mask;
+        if (current & ~desired) g_api.clearFlag(scCtrl, current & ~desired);
+        if (desired & ~current) g_api.setFlag(scCtrl, desired & ~current);
+    }
+
+    // 2. Copy MeshColor[0] so indoor/night/tint modulation matches main-hand Murasama 1:1
+    if (g_api.getMeshColor && g_api.setMeshColor) {
+        const float* wc = g_api.getMeshColor(wpnModel, 0);
+        if (IsReadablePtr(wc, sizeof(float) * 4)) {
+            if (forceApply || !g_st.hasSyncedColor || !FloatArrayNearEqual(wc, g_st.lastMeshColor, 4, 1e-3f)) {
+                g_api.setMeshColor(scModel, 0, wc);
+                std::memcpy(g_st.lastMeshColor, wc, sizeof(float) * 4);
+                g_st.hasSyncedColor = true;
+            }
+        }
+    }
+}
+
+// The 1.55 player animation interface is shared with Yamato. Reject pointers
+// outside the loaded game/engine modules before walking either embedded interface.
+bool InGameModule(const void* p) {
+    MEMORY_BASIC_INFORMATION info{};
+    return p && VirtualQuery(p, &info, sizeof(info)) && info.Type == MEM_IMAGE &&
+        (reinterpret_cast<uintptr_t>(info.AllocationBase) == g_api.engineBase ||
+         reinterpret_cast<uintptr_t>(info.AllocationBase) == g_api.gameBase);
+}
+
+void* InterfaceResult(void* object, int slot) {
+    if (!IsReadablePtr(object)) return nullptr;
+    auto vt = *static_cast<void***>(object);
+    if (!InGameModule(vt) || !IsReadablePtr(vt, (slot+1)*sizeof(void*))) return nullptr;
+    auto fn = static_cast<const unsigned char*>(vt[slot]);
+    if (!InGameModule(fn) || !IsReadablePtr(fn, 6) || (fn[0] == 0xff && fn[1] == 0x25))
+        return nullptr;
+    using GetObject = void* (__fastcall*)(void*);
+    return reinterpret_cast<GetObject>(vt[slot])(object);
+}
+
+bool ModelValid(void* model) {
+    return IsReadablePtr(model, 0x30) && InGameModule(*static_cast<void**>(model));
+}
+
+void* ResolveRig(void* player, void*& weapon) {
+    if (!IsReadablePtr(player, 0x340)) return nullptr;
+    void* anim = InterfaceResult(static_cast<uint8_t*>(player)+0x330, 1);
+    if (!IsReadablePtr(anim, 0x1038)) return nullptr;
+    void* rig = InterfaceResult(static_cast<uint8_t*>(anim)+0x40, 2);
+    if (!ModelValid(rig)) return nullptr;
+    for (int off : {0x1020, 0x1028}) {
+        void* mdl = *reinterpret_cast<void**>(static_cast<uint8_t*>(anim)+off);
+        if (mdl == rig || !ModelValid(mdl)) continue;
+        int trail = g_api.element(mdl, "dtrailend1");
+        if (trail < 0) trail = g_api.element(mdl, "DTrailEnd1");
+        if (trail < 0) continue;
+        int body = g_api.element(mdl, "body");
+        if (body < 0) body = g_api.element(mdl, "Body");
+        if (!g_api.hidden(mdl, body < 0 ? trail : body)) {
+            weapon = mdl;
+            break;
+        }
+    }
+    return rig;
+}
+
+} // namespace
+
+void Init(uintptr_t engineBase, uintptr_t gameBase) {
+    g_api = {};
+    g_st  = {};
+    g_api.engineBase = engineBase;
+    g_api.gameBase   = gameBase;
+    if (!engineBase || !gameBase) return;
+
+    HMODULE hEng = reinterpret_cast<HMODULE>(engineBase);
+    auto bindEng = [hEng](const char* sym) -> void* {
+        return reinterpret_cast<void*>(GetProcAddress(hEng, sym));
+    };
+    g_api.getLevel          = reinterpret_cast<FnGetLevel>(bindEng("?GetLevel@IGSObject@@QEBAPEAVILevel@@XZ"));
+    g_api.isLoading         = reinterpret_cast<FnIsLoading>(bindEng("?IsLoading@ILevel@@QEBA_NXZ"));
+    g_api.isDestroyed       = reinterpret_cast<FnIsDestroyed>(bindEng("?IsDestroyed@IGSObject@@QEBA_NXZ"));
+    g_api.isDestroying      = reinterpret_cast<FnIsDestroying>(bindEng("?IsDestroying@IGSObject@@QEBA_NXZ"));
+    g_api.createObject      = reinterpret_cast<FnCreateObject>(bindEng("?CreateObject@IGSObject@@QEAAPEAV1@AEBVCRTTI@@_NPEBV?$string_base@D@ttl@@@Z"));
+    g_api.setSerializable   = reinterpret_cast<FnSetSerializable>(bindEng("?SetSerializable@IGSObject@@UEAAX_N@Z"));
+    g_api.initObject        = reinterpret_cast<FnInitObject>(bindEng("?InitObject@IGSObject@@QEAAXPEAV1@@Z"));
+    g_api.activateOnModule  = reinterpret_cast<FnActivateOnModule>(bindEng("?ActivateOnModule@IGSObject@@QEAAXXZ"));
+
+    g_api.setMeshName       = reinterpret_cast<FnSetMeshName>(bindEng("?SetMeshName@IModelObject@@QEAAXAEBV?$string_base@D@ttl@@@Z"));
+    g_api.getElementsNumber = reinterpret_cast<FnGetElementsNumber>(bindEng("?GetElementsNumber@IModelObject@@QEBAHXZ"));
+    g_api.enableRendering   = reinterpret_cast<FnEnableRendering>(bindEng("?EnableRendering@IModelObject@@QEAAX_N@Z"));
+    g_api.enableShadows     = reinterpret_cast<FnEnableShadows>(bindEng("?EnableRenderingShadows@IModelObject@@QEAAX_N@Z"));
+    g_api.enableCollElem    = reinterpret_cast<FnEnableCollElem>(bindEng("?EnableCollisionsElement@IModelObject@@QEAA_NH_N@Z"));
+    g_api.enableTraceColl   = reinterpret_cast<FnEnableTraceColl>(bindEng("?EnableElementTraceColl@IModelObject@@QEAA_NH_N@Z"));
+    g_api.enableElemPhysics = reinterpret_cast<FnEnableElemPhysics>(bindEng("?EnableElementPhysics@IModelObject@@QEAA_NH_N0@Z"));
+    g_api.getMeshColor      = reinterpret_cast<FnGetMeshColor>(bindEng("?GetMeshColor@IModelObject@@QEBAAEBVvec4@@I@Z"));
+    g_api.setMeshColor      = reinterpret_cast<FnSetMeshColor>(bindEng("?SetMeshColor@IModelObject@@QEAAXIAEBVvec4@@@Z"));
+
+    g_api.attachElement       = reinterpret_cast<FnAttachElement>(bindEng("?AttachChildToMeshElement@IModelObject@@QEAAXPEAVIControlObject@@H_N@Z"));
+    g_api.getParent         = reinterpret_cast<FnGetParent>(bindEng("?GetParent@IControlObject@@QEBAPEAV1@XZ"));
+    g_api.getFlags          = reinterpret_cast<FnGetFlags>(bindEng("?GetFlags@IControlObject@@QEBA?AW4TYPE@COFlags@@XZ"));
+    g_api.setFlag           = reinterpret_cast<FnSetFlag>(bindEng("?SetFlag@IControlObject@@QEAAXW4TYPE@COFlags@@@Z"));
+    g_api.clearFlag         = reinterpret_cast<FnClearFlag>(bindEng("?ClearFlag@IControlObject@@QEAAXW4TYPE@COFlags@@@Z"));
+    g_api.setLocalXform     = reinterpret_cast<FnSetLocalXform>(bindEng("?SetLocalXform@IControlObject@@QEAAXAEBVmtx34@@@Z"));
+
+    g_api.modelRtti  = reinterpret_cast<const void*>(gameBase + kRvaModelObjectRtti);
+    g_api.gameMalloc = *reinterpret_cast<FnGameMalloc*>(gameBase + kRvaGameIatMalloc);
+    g_api.gameFree   = *reinterpret_cast<FnGameFree*>(gameBase + kRvaGameIatFree);
+
+    g_api.element = reinterpret_cast<decltype(g_api.element)>(bindEng("?GetElementID@IModelObject@@QEBAHPEBD@Z"));
+    g_api.hidden = reinterpret_cast<decltype(g_api.hidden)>(bindEng("?IsElementHidden@IModelObject@@QEBA_NH@Z"));
+    g_api.ready = (g_api.element && g_api.hidden && g_api.getParent && g_api.getLevel && g_api.isLoading && g_api.createObject &&
+                   g_api.setSerializable && g_api.initObject && g_api.activateOnModule &&
+                   g_api.setMeshName && g_api.enableRendering && g_api.enableShadows &&
+                   g_api.attachElement &&
+                   g_api.getFlags && g_api.setFlag && g_api.clearFlag &&
+                   g_api.setLocalXform && g_api.modelRtti && g_api.gameMalloc && g_api.gameFree);
+
+    LogMsg("[Scabbard1P] Init (left grip): ready=%d meshColor=%d",
+           g_api.ready ? 1 : 0,
+           (g_api.getMeshColor && g_api.setMeshColor) ? 1 : 0);
+}
+
+static void UpdateOnRig(void* level, void* rig, void* weapon, bool holding);
+
+void Tick(void* player, bool equipped, bool holding, bool prepare) {
+    if (!g_api.ready) return;
+    if (player && (!equipped || (!holding && !prepare)) && !g_st.spawnedLevel) return;
+
+    if (!IsReadablePtr(player, 0x60)) {
+        if (g_st.spawnedLevel != nullptr) {
+            ResetLevelHandles(nullptr);
+        }
+        return;
+    }
+
+    void* level = g_api.getLevel(reinterpret_cast<uint8_t*>(player) + 0x28);
+    if (level != g_st.spawnedLevel) {
+        ResetLevelHandles(level);
+    }
+    if (!IsValidPtr(level) || g_api.isLoading(level)) {
+        return;
+    }
+
+    if (!equipped || !holding) {
+        HideIfVisible();
+        if (!equipped || !prepare || g_st.attachedRig || GetTickCount64() < g_st.retryAfter)
+            return;
+    }
+    void* weapon = nullptr;
+    void* rig = ResolveRig(player, weapon);
+    if (!rig) return; // A transient animation gap must not cancel a guard.
+    if (!holding && !weapon) return; // Wait for the equipped blade before preloading.
+    UpdateOnRig(level, rig, weapon, holding);
+}
+
+static void UpdateOnRig(void* level, void* rig, void* weapon, bool holding) {
+    if (g_st.attachedRig && g_st.attachedRig != rig) {
+        HideIfVisible();
+        ResetLevelHandles(level);
+    }
+
+    if (!IsScabbardAlive()) {
+        g_st.scabbardGs       = nullptr;
+        g_st.attachedRig = nullptr;
+        g_st.renderingEnabled = false;
+        if (GetTickCount64() < g_st.retryAfter) return;
+        if (!SpawnScabbardForLevel(level)) {
+            g_st.retryAfter = GetTickCount64() + 500;
+            return;
+        }
+    }
+
+    void* scModel = GsToModel(g_st.scabbardGs);
+    void* scCtrl  = GsToCtrl(g_st.scabbardGs);
+    // Only attach an unparented model. The engine owns the old rig.
+    if (!g_api.getParent(scCtrl)) {
+        HideIfVisible();
+        if (!g_st.scabbardGs) return;
+        g_st.attachedRig = nullptr;
+        int hand = g_api.element(rig, "l_hand");
+        if (hand < 0) hand = g_api.element(rig, "L_Hand");
+        if (hand < 0) hand = g_api.element(rig, "Bip01 L Hand");
+        if (hand < 0) return;
+        // Offset from the offscreen wrist to the original guard anchor,
+        // multiplied by the inverse Murasama mesh holder.
+        alignas(16) static constexpr float grip[12] = {
+             .34855133f, -.82525227f,  .44437671f,  .32136600f,
+             .02021368f, -.46737955f, -.88382564f,  .05987300f,
+             .93707170f,  .31704110f, -.14622438f, -.17884100f,
+        };
+        g_api.attachElement(rig, scCtrl, hand, false);
+        if (!g_api.getParent(scCtrl)) return;
+        g_api.setLocalXform(scCtrl, grip);
+        g_st.attachedRig = rig;
+        LogMsg("[Scabbard1P] attached to left hand %d", hand);
+    }
+    if (g_st.attachedRig != rig) return;
+    // The weapon can be hidden during the draw blend. The arm is already
+    // in the same first-person pass and is available before the blade.
+    SyncRenderFlagsAndColorFromWeapon(scModel, scCtrl, weapon ? weapon : rig, !g_st.renderingEnabled);
+    if (!holding) {
+        LogMsg("[Scabbard1P] prepared hidden before first guard");
+        return;
+    }
+    if (!g_st.renderingEnabled) {
+        g_api.enableRendering(scModel, true);
+        g_api.enableShadows(scModel, false);
+        g_st.renderingEnabled = true;
+        LogMsg("[Scabbard1P] guard rendering requested");
+    }
+}
+
+} // namespace MuraScabbard

@@ -1,7 +1,10 @@
 #include "game_hooks.h"
+#include "iai_input.h"
+#include "mura_scabbard.h"
 #include "config.h"
 #include "detour64.h"
 #include "overlay_dx11.h"
+#include "iai_audio.h"
 
 #include <algorithm>
 #include <atomic>
@@ -108,8 +111,12 @@ FnUiCursorHideB g_origUiCursorHideB = nullptr;
 FnUiCursorHide g_origUiCursorHide = nullptr;
 FnUiCursorHide g_origUiCursorBaseHide = nullptr;
 bool g_uiCursorVtblHooked = false;
+ULONGLONG g_lastCursorShow = 0;
+IaiMenuRecovery g_iaiMenuRecovery;
 
 void SetUiMenuState(bool active, const char* src) {
+    if (active) g_lastCursorShow = GetTickCount64();
+    g_iaiMenuRecovery = {};
     if (g_state.uiMenuActive != active) {
         g_state.uiMenuActive = active;
         LogMsg("UI Menu state -> %s (%s)", active ? "OPEN" : "CLOSED", src);
@@ -635,6 +642,8 @@ void TryStartBladeMode(void* player) {
     SetStatusToast("BLADE MODE ACTIVATED [ARMOR PIERCE]", 2000);
 }
 
+void TickIaiInput(void* player, int blade, ULONGLONG now);
+
 void TickMainThread() {
     static thread_local bool inTick = false;
     if (inTick) return;
@@ -646,6 +655,7 @@ void TickMainThread() {
     void* player = GetLocalPlayer();
     if (!player) {
         g_state.activeBladeType = 0;
+        TickIaiInput(nullptr, 0, now);
         if (g_state.bladeModeActive) EndBladeMode("no local player");
         inTick = false;
         return;
@@ -661,6 +671,7 @@ void TickMainThread() {
         g_prevEquippedBladeType = btype;
     }
     g_state.activeBladeType = btype;
+    TickIaiInput(player, btype, now);
 
     // Refresh battery display periodically when holding our blades
     if (btype != 0 && (now - g_lastBatQueryMs >= 300 || g_state.cachedBatteries < 0)) {
@@ -844,6 +855,8 @@ void __fastcall Hook_AnimTrackInstance_Update(AnimTrackInstance* self, float dt)
         }
 
         if (bladeTrackType != 0) {
+            if (bladeTrackType == 2 && g_state.uiMenuActive)
+                RecoverIaiMenuOnWindup(self, name, dt);
             if (bladeTrackType == 2 && HandleMurasamaIaiChargeLoop(self, name)) {
                 g_detourAnimUpdate.Original<FnAnimUpdate>()(self, dt);
                 return;
@@ -1202,6 +1215,7 @@ bool Install() {
     }
     g_engineBase = reinterpret_cast<uintptr_t>(hEng);
     g_gameBase = reinterpret_cast<uintptr_t>(hGame);
+    MuraScabbard::Init(g_engineBase, g_gameBase);
     LogMsg("Modules found: engine=0x%llX gamedll=0x%llX",
            static_cast<unsigned long long>(g_engineBase),
            static_cast<unsigned long long>(g_gameBase));
