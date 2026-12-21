@@ -25,12 +25,12 @@ No need to hunt down your Steam numeric ID manually! The release archive include
 
 ### ❌ Common Mistake: Do NOT Click the Wrong Download Button!
 - **WRONG**: Clicking the green **`<> Code` → `Download ZIP`** button on the repo homepage, or downloading `Source code (zip)` — those only contain raw C++/Python source code for developers, **NOT** the playable mod or installer!
-- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.1.4.zip`**.
+- **RIGHT**: Go to the **[Releases Page](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**, expand **`Assets`** under the latest release, and download **`DL1-MGRR-HF-Blades-v0.2.1.zip`**.
 
 ---
 
 ### ✅ Step 1: Extract All Files
-Right-click `DL1-MGRR-HF-Blades-v0.1.4.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
+Right-click `DL1-MGRR-HF-Blades-v0.2.1.zip` and **Extract All** into any folder (for example, a folder on your Desktop).
 
 > ⚠️ **Do NOT** double-click `.bat` files directly inside WinRAR / 7-Zip / File Explorer's archive preview window — extract the entire folder first!
 
@@ -39,7 +39,7 @@ Extracted folder contents:
 ├── Backup_Saves.bat         <-- Double-click: Back up your game saves into this folder
 ├── Install_Mod.bat          <-- Double-click: One-click automatic mod installer
 ├── Configure_Mod.bat        <-- Double-click: GUI for Crafting Material Counts, Base Sword & F8 Speed Panel Switch!
-├── Uninstall_Mod.bat        <-- Double-click: One-click clean uninstall & vanilla restore
+├── Uninstall_Mod.bat        <-- Double-click: Remove HF Blades
 ├── README_EN.txt            <-- Offline English guide
 ├── 安装说明_README.txt       <-- Offline Simplified Chinese guide
 ├── LICENSE.txt
@@ -56,8 +56,8 @@ Double-click **`Install_Mod.bat`**. On non-Chinese Windows systems, the installe
    - *If not auto-detected*: A folder picker window will pop up — select the folder containing `DyingLightGame.exe` (in Steam Library: right-click *Dying Light* → **Manage** → **Browse local files**).
 2. **Select In-Game Language**:
    - Press **`Enter`** to install **English** weapon & blueprint descriptions (or type `2` + `Enter` for Simplified Chinese).
-3. **Wait ~10–30 Seconds for Injection**:
-   - Vanilla archives are automatically backed up as `*.backup-vanilla` (`weapons_PC.rpack` is ~3.2 GB, so first-time backup takes a few seconds — please don't close the window), followed by SHA-256 verified injection of custom meshes, textures, emissive materials, shop icons, animations, multi-map FX, custom audio, and `avifil32.dll`.
+3. **Wait for archive verification**:
+   - Allow about 15 GB. The installer adds HF to your current files and keeps previous files in `HF-archive` under the game directory. Each operation retains its own archive.
 
 > **💡 Automatic Environment & Multi-Depot Compatibility (`v0.1.4`)**:
 > - **All Steam Depots & Retail CDKeys Supported**: Uses structure-aware RP6L/ABDM dynamic injection — works seamlessly across Steam Store purchases and third-party retail CDKeys (Global ROW, JP Depot 302108, Low-Violence builds, Enhanced & Definitive Editions).
@@ -112,14 +112,14 @@ Press **`I`** in-game and switch to the **[Blueprints]** tab. All 4 custom devel
 
 1. Completely exit *Dying Light*.
 2. Double-click **`Uninstall_Mod.bat`** in your extracted mod folder and press `Enter`.
-3. All modified game archives are losslessly restored from `*.backup-vanilla`, and the plugin/audio files are cleanly archived (no need to re-download the game on Steam!).
+3. Starting in v0.2.1, the uninstaller removes matching HF resources from live files and Yamato snapshots. Keep the backups if a patch mismatch is reported. Avoid older uninstallers that restore entire archives.
 
 ---
 
 ## 4. Troubleshooting (FAQ)
 
 ### Q1: Previously hit a `wasteland_PC.rpack` mismatch on `v0.1.0`, or got an archive structure error?
-- **Since `v0.1.2`, regional / retail CDKey depot differences are fully resolved** (including `DW_DLC17\Data\wasteland_PC.rpack` variants)! Simply extract `DL1-MGRR-HF-Blades-v0.1.4.zip` and run `Install_Mod.bat` directly.
+- **Since `v0.1.2`, regional / retail CDKey depot differences are fully resolved** (including `DW_DLC17\Data\wasteland_PC.rpack` variants)! Simply extract `DL1-MGRR-HF-Blades-v0.2.1.zip` and run `Install_Mod.bat` directly.
 - If a required archive is corrupted on disk: Open Steam → right-click *Dying Light* → **Properties** → **Installed Files** → click **[Verify integrity of game files]**, then run `Install_Mod.bat` again.
 
 ### Q2: Windows Defender / Antivirus flags `avifil32.dll` or `hf_blades_patcher.exe`?

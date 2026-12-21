@@ -14,7 +14,7 @@ Usage:
         --dist-dir "<DIST_DIR_WITH_BUILT_PAKS_WAVS_CSB_DLL>" ^
         --patcher-exe dist/hf_blades_patcher.exe ^
         --out-dir "<OUT_RELEASE_DIR>" ^
-        --version 0.1.4
+        --version 0.2.1
 """
 
 from __future__ import annotations
@@ -418,11 +418,13 @@ def validate_newtexts_json(path: str, expected_entries: int = NEWTEXTS_ENTRY_COU
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build DL1 x MGRR HF Blades standalone release ZIP.")
-    ap.add_argument("--game-root", required=True, help="Path to Dying Light installation with patched files + vanilla backups")
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--game-root", help="Isolated HF-only installation with matching vanilla backups")
+    source.add_argument("--reuse-v020", help="Verified v0.2.0 installer ZIP for installer-only updates")
     ap.add_argument("--dist-dir", required=True, help="Directory containing built .pak, .csb, .wav, and avifil32.dll")
     ap.add_argument("--patcher-exe", required=True, help="Compiled hf_blades_patcher.exe path")
     ap.add_argument("--out-dir", required=True, help="Output directory for staging and final release ZIP")
-    ap.add_argument("--version", default="0.1.4", help="Release version string (without leading v)")
+    ap.add_argument("--version", default="0.2.1", help="Release version string (without leading v)")
     args = ap.parse_args()
 
     if not os.path.isfile(args.patcher_exe):
@@ -445,15 +447,26 @@ def main() -> int:
 
     # 1. Generate 8 dynamic HFBP v2 container patches
     print("=== [1/4] Generating dynamic cross-CDK .hfbp (v2) container patches ===")
-    for kind, rel, hfbp_name in CONTAINER_TARGETS:
-        patched_p = os.path.join(args.game_root, rel)
-        orig_p = find_vanilla_backup(patched_p)
-        out_hfbp = os.path.join(patches_dir, hfbp_name)
-        if kind == "RP6":
-            build_rp6_v2_hfbp(orig_p, patched_p, out_hfbp)
-        else:
-            build_abdm_v2_hfbp(orig_p, patched_p, out_hfbp)
-        print(f"  {hfbp_name:32s} -> {os.path.getsize(out_hfbp)/1024:8.1f} KB  (src backup: {os.path.basename(orig_p)})")
+    if args.reuse_v020:
+        # Never infer HF ownership from differences in a multi-mod game folder.
+        with open(args.reuse_v020, "rb") as src:
+            digest = hashlib.sha256(src.read()).hexdigest()
+            if digest != "2a48fb5532bfd4d980ca15efe1cc9ee60163719e9c61c6df673c3372071ed66b":
+                raise SystemExit("Expected the published HF-only v0.2.0 archive")
+            with zipfile.ZipFile(src) as bundle:
+                for _, _, name in CONTAINER_TARGETS:
+                    with open(os.path.join(patches_dir, name), "xb") as out:
+                        out.write(bundle.read("installer/patches/" + name))
+    else:
+        for kind, rel, hfbp_name in CONTAINER_TARGETS:
+            patched_p = os.path.join(args.game_root, rel)
+            orig_p = find_vanilla_backup(patched_p)
+            out_hfbp = os.path.join(patches_dir, hfbp_name)
+            if kind == "RP6":
+                build_rp6_v2_hfbp(orig_p, patched_p, out_hfbp)
+            else:
+                build_abdm_v2_hfbp(orig_p, patched_p, out_hfbp)
+            print(f"  {hfbp_name:32s} -> {os.path.getsize(out_hfbp)/1024:8.1f} KB  (src backup: {os.path.basename(orig_p)})")
 
     # 2. Copy prebuilt dist files (script pak, native plugin, audio bank, wavs)
     print("=== [2/4] Staging mod binaries, audio, and the script package ===")
@@ -482,6 +495,7 @@ def main() -> int:
     shutil.copy2(os.path.join(tpl_dir, "configure_mod.ps1"), os.path.join(inst_dir, "configure_mod.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "install.ps1"), os.path.join(inst_dir, "install.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "lib_textsbin.ps1"), os.path.join(inst_dir, "lib_textsbin.ps1"))
+    shutil.copy2(os.path.join(tpl_dir, "lib_hf_containers.ps1"), os.path.join(inst_dir, "lib_hf_containers.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "uninstall.ps1"), os.path.join(inst_dir, "uninstall.ps1"))
 
     # Verify encoding invariants

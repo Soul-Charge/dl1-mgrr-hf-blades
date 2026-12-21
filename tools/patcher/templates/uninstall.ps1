@@ -12,6 +12,7 @@ $ErrorActionPreference = "Stop"
 
 # 共享库：common_texts_all.bin 逐键读写 / .pak 文本注入与回滚
 . (Join-Path $PSScriptRoot "lib_textsbin.ps1")
+. (Join-Path $PSScriptRoot "lib_hf_containers.ps1")
 
 if ([string]::IsNullOrWhiteSpace($UiLang)) {
     $cult = [System.Globalization.CultureInfo]::CurrentUICulture.Name
@@ -414,33 +415,8 @@ if ($qInfo.Fallback) {
 
 $tracesFound = 0
 
-# ------------------------------ [1/4] 还原 8 个原版容器 ------------------------------
-Write-Host (Msg "[1/4] 正在从 *.backup-vanilla 还原原版游戏资源包..." "[1/4] Restoring vanilla game archives from *.backup-vanilla...") -ForegroundColor Cyan
-$rels = @(
-    "DW\Data\common_meshes_PC.rpack",
-    "DW\Data\weapons_PC.rpack",
-    "DW\Data\optimized_dx11.mp",
-    "DW\Data\menu_shop_items_PC.rpack",
-    "DW\Data\common_anims_PC.rpack",
-    "DW\Data\slums_PC.rpack",
-    "DW\Data\old_town_PC.rpack",
-    "DW_DLC17\Data\wasteland_PC.rpack"
-)
-foreach ($rel in $rels) {
-    $tFile = Join-Path $GameRoot $rel
-    $bkFile = $tFile + ".backup-vanilla"
-    if (Test-Path -LiteralPath $bkFile) {
-        $tracesFound++
-        Write-Host ("  {0} ..." -f $rel) -NoNewline
-        $bkLen = 0
-        try { $bkLen = (Get-Item -LiteralPath $bkFile -Force).Length } catch {}
-        if (Invoke-HfSafeRestore -Backup $bkFile -Target $tFile) {
-            Write-Host (Msg (" [OK] 已无损还原原版 ($bkLen B)") (" [OK] Restored vanilla ($bkLen B)")) -ForegroundColor Green
-        } else {
-            Write-Host (Msg " [阻塞] 目标被占用，备份已保留" " [BLOCKED] Target locked; backup kept") -ForegroundColor Yellow
-        }
-    }
-}
+Write-Host (Msg "[1/4] 正在从共享容器和阎魔刀备份中移除高频刀资源..." "[1/4] Removing HF resources from shared containers and Yamato snapshots...")
+$tracesFound += Invoke-HfContainerUpdate -GameRoot $GameRoot -InstallerDir $installerDir -Uninstall
 
 # ------------------------------ [2/4] 精准移除词条（方案 A+） ------------------------------
 Write-Host (Msg "[2/4] 正在从语言包与散装文本表中精准移除高频刀词条..." "[2/4] Precisely removing HF Blades text entries from language packs & loose text tables...") -ForegroundColor Cyan
@@ -457,7 +433,10 @@ if (Test-Path -LiteralPath $manifestPath) {
         $rawManifest = [System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8)
         $mObj = ConvertFrom-Json -InputObject $rawManifest
         $propNames = @($mObj.PSObject.Properties | ForEach-Object { $_.Name })
-        if ($propNames -contains "text_keys")         { $manifestKeys  = @($mObj.text_keys) }
+        if ($propNames -contains "text_keys") {
+            $allowed = Read-TextEntriesJson (Join-Path $installerDir 'files\newtexts_en.json')
+            $manifestKeys = @($mObj.text_keys | Where-Object { $allowed.Contains([string]$_) })
+        }
         if ($propNames -contains "text_patched_paks")  { $manifestPaks  = @($mObj.text_patched_paks) }
         if ($propNames -contains "text_patched_loose") { $manifestLoose = @($mObj.text_patched_loose) }
     } catch {
@@ -488,6 +467,9 @@ if ($keysToRemove.Count -eq 0) {
     )
     Write-Host (Msg "  [提示] manifest 缺失或无 text_keys，回退使用内置 14 个词条键" "  [INFO] manifest missing text_keys; falling back to the built-in 14 entry keys") -ForegroundColor Yellow
 }
+
+$manifestPaks = @($manifestPaks | Where-Object { $_ -match '^DW[\\/]Data[a-z]{2}\.pak$' })
+$manifestLoose = @($manifestLoose | Where-Object { $_ -match '^DW[\\/]Data[a-z]{2}[\\/]Data[\\/]Maps[\\/]common_texts_all\.bin$' })
 
 # 候选语言包与散装文本表先剥离只读/隐藏/系统属性，避免写回失败
 $attrTargets = New-Object System.Collections.Generic.List[string]
@@ -521,7 +503,7 @@ try {
     $upErrs  = @($unpatchResult.Errors)
 
     if ($upPaks.Count -gt 0 -or $upLoose.Count -gt 0) { $tracesFound++ }
-    Write-Host (Msg ("  [OK] 已逐键移除 {0} 条词条：语言包 {1} 个，散装文本表 {2} 个" -f $keysToRemove.Count, $upPaks.Count, $upLoose.Count) ("  [OK] Removed the {0} entries key-by-key: {1} language pack(s), {2} loose text table(s)" -f $keysToRemove.Count, $upPaks.Count, $upLoose.Count)) -ForegroundColor Green
+    Write-Host (Msg ("  [OK] 已按 {0} 个键核对并移除本模组词条：语言包 {1} 个，散装文本表 {2} 个" -f $keysToRemove.Count, $upPaks.Count, $upLoose.Count) ("  [OK] Checked {0} keys and removed matching HF entries: {1} language pack(s), {2} loose text table(s)" -f $keysToRemove.Count, $upPaks.Count, $upLoose.Count)) -ForegroundColor Green
     foreach ($up in $upPaks)   { Write-Host ("       -> (pak)   " + $up) -ForegroundColor Gray }
     foreach ($up in $upLoose) { Write-Host ("       -> (loose) " + $up) -ForegroundColor Gray }
     if ($upPaks.Count -eq 0 -and $upLoose.Count -eq 0) {
@@ -541,7 +523,9 @@ try {
 Write-Host (Msg "[3/4] 正在还原脚本加载配置..." "[3/4] Restoring script loader configuration...") -ForegroundColor Cyan
 $data3Bk  = Join-Path $GameRoot "DW\Data3.pak.backup-vanilla"
 $data3Dst = Join-Path $GameRoot "DW\Data3.pak"
-if (Test-Path -LiteralPath $data3Bk) {
+$hfPak = Join-Path $installerDir "files\MGRR_HF_Blades.pak"
+if ((Test-Path -LiteralPath $data3Dst -PathType Leaf) -and (Test-Path -LiteralPath $hfPak -PathType Leaf) -and
+    ((Get-FileHash -LiteralPath $data3Dst).Hash -eq (Get-FileHash -LiteralPath $hfPak).Hash)) {
     $tracesFound++
     $vacated = $true
     if (Test-Path -LiteralPath $data3Dst) {
@@ -553,7 +537,7 @@ if (Test-Path -LiteralPath $data3Bk) {
             Write-Host (Msg "  [阻塞] DW\Data3.pak 被占用，无法归档，原版备份保留" "  [BLOCKED] DW\Data3.pak is locked and could not be archived; vanilla backup kept") -ForegroundColor Yellow
         }
     }
-    if ($vacated) {
+    if ($vacated -and (Test-Path -LiteralPath $data3Bk)) {
         if (Invoke-HfSafeRestore -Backup $data3Bk -Target $data3Dst) {
             Write-Host (Msg "  [OK] 已还原原版 DW\Data3.pak" "  [OK] Restored vanilla DW\Data3.pak") -ForegroundColor Green
         } else {
@@ -569,7 +553,7 @@ if (Test-Path -LiteralPath $dlmmIni) {
         $outLines = New-Object System.Collections.Generic.List[string]
         $removedHits = 0
         foreach ($l in $rawLines) {
-            if ($l -notmatch 'MGRR_HF_Blades\.pak' -and $l -notmatch 'MGRR_HF_Blades_text_') {
+            if ($l -notmatch '^\s*Data(?:3|[a-z]{2})\.pak\s*=\s*(?:\.?[\\/])?mods[\\/]MGRR_HF_Blades[\\/]MGRR_HF_Blades(?:_text_[a-z]+)?\.pak\s*(?:[#;].*)?$') {
                 $outLines.Add($l)
             } else {
                 $removedHits++
@@ -645,17 +629,9 @@ foreach ($cand in $dllPkgCandidates) {
 $skipDll = $false
 if (Test-Path -LiteralPath $dllDst) {
     $tracesFound++
-    if ($dllPkg -ne "") {
-        $pkgHash = ""
-        $dstHash = ""
-        try { $pkgHash = Get-HfSha256Hex -FilePath $dllPkg } catch {}
-        try { $dstHash = Get-HfSha256Hex -FilePath $dllDst } catch {}
-        if ($pkgHash -ne "" -and $dstHash -ne "" -and $pkgHash -ne $dstHash -and (-not (Test-Path -LiteralPath $dllBk)) -and (-not (Test-Path -LiteralPath $modSubDir))) {
-            $skipDll = $true
-            Write-Host (Msg "  [SKIP] 检测到第三方 avifil32.dll（哈希与发布包不同，且无 .backup-before-hf 与模组目录），已保护不处理" "  [SKIP] Third-party avifil32.dll detected (hash differs from package, no .backup-before-hf, no mod folder); protected and left untouched") -ForegroundColor Yellow
-        }
-    } else {
-        Write-Host (Msg "  [提示] 未找到发布包 avifil32.dll，无法比对哈希，按本模组文件处理" "  [INFO] Release package avifil32.dll not found; hash check skipped, treating as mod file") -ForegroundColor Gray
+    if (!$dllPkg -or (Get-FileHash -LiteralPath $dllDst).Hash -ne (Get-FileHash -LiteralPath $dllPkg).Hash) {
+        $skipDll = $true
+        Write-Host (Msg "  [保留] avifil32.dll 与本包不符，未改动。" "  [KEEP] Foreign or modified avifil32.dll preserved.") -ForegroundColor Yellow
     }
     if (-not $skipDll) {
         $dllArch = Invoke-HfSafeArchive -Source $dllDst -Dest (Join-Path $quarantineDir "avifil32.dll") -AllowInPlaceRename $true -Stamp $stamp
@@ -737,7 +713,7 @@ if ($script:blockedItems.Count -gt 0) {
     Write-Host (Msg "  三步手动收尾指引：" "  Three manual finishing steps:") -ForegroundColor Cyan
     Write-Host (Msg "    1) 完全退出游戏、Steam 云同步及占用这些文件的程序（杀毒/资源管理器预览），再重新运行 Uninstall_Mod.bat。" "    1) Fully exit the game, Steam cloud sync and any program locking these files, then run Uninstall_Mod.bat again.") -ForegroundColor Gray
     Write-Host (Msg "    2) 若仍被锁，请重启 Windows 后再次运行卸载器（已登记重启删除的 .__hf_removed_ 文件会被系统自动清理）。" "    2) If still locked, restart Windows and run the uninstaller again (.__hf_removed_ files registered for delete-on-reboot are cleaned by Windows).") -ForegroundColor Gray
-    Write-Host (Msg "    3) 或手动把上列残留的 .backup-vanilla / .backup-before-hf 改回原名，并删除对应的 .__hf_removed_ 与模组残留文件。" "    3) Or manually rename the listed .backup-vanilla / .backup-before-hf files back and remove the matching .__hf_removed_ / mod leftovers.") -ForegroundColor Gray
+    Write-Host (Msg "    3) 保留归档与备份，解除占用后重试。请勿整包覆盖共享资源。" "    3) Keep backups and retry after unlocking. Do not overwrite shared containers.")
     if ($textCleanupFailed) {
         Write-Host (Msg "  [警告] 文本词条清理也出现错误，请检查上方输出。" "  [WARNING] Text entry cleanup also reported errors; check the output above.") -ForegroundColor Yellow
         Write-Host "============================================================" -ForegroundColor Yellow
@@ -760,7 +736,7 @@ if ($tracesFound -eq 0) {
     exit 0
 }
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host (Msg "  卸载完成！所有原版文件已完整还原。" "  Uninstall Complete! All vanilla files have been restored.") -ForegroundColor Green
+Write-Host (Msg "  高频刀卸载完成。共享容器按资源清理，原文件保存在 HF-archive。" "  HF uninstall complete. Shared containers were cleaned selectively. Originals are in HF-archive.") -ForegroundColor Green
 Write-Host (Msg "  (原模组配置与卸载归档已保存在: $quarantineDir)" "  (Saved mod config & archive stored at: $quarantineDir)") -ForegroundColor Gray
 Write-Host "============================================================" -ForegroundColor Green
 exit 0

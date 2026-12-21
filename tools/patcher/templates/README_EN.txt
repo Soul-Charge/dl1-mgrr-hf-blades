@@ -1,6 +1,6 @@
 ======================================================================
   Dying Light 1 x Metal Gear Rising: Revengeance - HF Blades Mod
-  Version: v0.1.4 | Quick Install & Usage Guide
+  Version: v0.2.1 | Quick Install & Usage Guide
 ======================================================================
 
 [IMPORTANT NOTICE - PLEASE READ FIRST]
@@ -77,5 +77,7 @@ Step 3: Double-click [Install_Mod.bat]:
 ----------------------------------------------------------------------
 1. Completely exit Dying Light.
 2. Double-click [Uninstall_Mod.bat] and press [Enter].
-3. All modified game archives are losslessly restored from *.backup-vanilla
-   and mod files are cleanly removed (no need to re-download the game).
+3. Only matching HF resources are removed from shared archives and Yamato
+   snapshots. Originals are retained in HF-archive under the game folder.
+   Allow about 15 GB per install or uninstall. If a patch does not match,
+   keep the backups and avoid older uninstallers.

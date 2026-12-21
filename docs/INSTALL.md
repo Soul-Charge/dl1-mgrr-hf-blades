@@ -24,12 +24,12 @@
 
 ### ❌ 新手最常见踩坑提醒：不要点错下载按钮！
 - **错误做法**：点击仓库主页右上角绿色的 **`<> Code` → `Download ZIP`**，或者下载 Release 里的 `Source code (zip)` —— 那是给程序员看的纯源代码，里面**没有**成品模组和一键安装器！
-- **正确做法**：进入右侧 **[Releases 发布页面](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，展开最新版本下方的 **`Assets`**，点击下载 **`DL1-MGRR-HF-Blades-v0.1.4.zip`**。
+- **正确做法**：进入右侧 **[Releases 发布页面](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，展开最新版本下方的 **`Assets`**，点击下载 **`DL1-MGRR-HF-Blades-v0.2.1.zip`**。
 
 ---
 
 ### ✅ 第 1 步：完整解压压缩包
-将下载好的 `DL1-MGRR-HF-Blades-v0.1.4.zip` **右键 → 全部解压缩** 到电脑任意文件夹（例如桌面新建文件夹）。
+将下载好的 `DL1-MGRR-HF-Blades-v0.2.1.zip` **右键 → 全部解压缩** 到电脑任意文件夹（例如桌面新建文件夹）。
 
 > ⚠️ **切勿**直接在 WinRAR / 7-Zip / 资源管理器的压缩包预览窗口里双击运行，必须先完整解压出来！
 
@@ -38,7 +38,7 @@
 ├── Backup_Saves.bat         <-- 双击它：一键把你的游戏存档备份到当前文件夹
 ├── Install_Mod.bat          <-- 双击它：一键自动安装模组
 ├── Configure_Mod.bat        <-- 双击它：图形化调整武器制作材料数量/底材剑，及开启游戏内 F8 攻速面板！
-├── Uninstall_Mod.bat        <-- 双击它：一键卸载并完美还原原版
+├── Uninstall_Mod.bat        <-- 双击它：仅卸载高频刀
 ├── README_EN.txt            <-- 离线英文说明
 ├── 安装说明_README.txt       <-- 离线中文说明
 ├── LICENSE.txt
@@ -55,8 +55,8 @@
    - *如果未能自动找到*：程序会自动弹出文件夹选择窗口，请选择包含 `DyingLightGame.exe` 的文件夹（不知道在哪？打开 Steam 库 → 右键《Dying Light》→ **管理** → **浏览本地文件**，弹出的文件夹就是游戏根目录）。
 2. **选择显示语言**：
    - **直接按 `Enter` 回车** 默认安装 **简体中文**（输入 `2` 回车安装英文版）。
-3. **等待自动注入完成（约 10～30 秒）**：
-   - 程序会自动将原版文件备份为 `*.backup-vanilla`（其中 `weapons_PC.rpack` 约 3.2 GB，首次备份需几秒，请勿强行关窗），随后自动注入双刀模型、贴图、发光材质、商店预览图、独立动画、多地图刀光特效，并部署音频与 `avifil32.dll` 插件。
+3. **等待所有容器验证完成**：
+   - 预留约 15 GB。安装器基于当前文件追加高频刀资源，验证后才替换文件。每次操作前的原文件会留在游戏目录的 `HF-archive`，请留意剩余空间。
 
 > **💡 环境与全渠道 CDK 自动兼容说明（`v0.1.4` 升级）**：
 > - **全区服 / 第三方零售 CDK 通吃**：采用 RP6L/ABDM 结构化动态注入，无论是在 Steam 商店直购还是在小黑盒、杉果等平台购买的零售 CDK（增强版/决定版/全球 ROW/日区 Depot 等不同 `wasteland_PC.rpack` 分包），均可直接一键安装全地图刀光特效！此前安装旧版卡在第 8 项的玩家直接运行 `v0.1.4` 的 `Install_Mod.bat` 即可秒级补齐安装。
@@ -111,16 +111,16 @@
 
 1. 完全退出《消逝的光芒》游戏。
 2. 回到你当初解压模组的文件夹，双击运行 **`Uninstall_Mod.bat`**，按回车确认。
-3. 卸载程序会自动用安装时留存的 `*.backup-vanilla` 将所有游戏文件 100% 恢复为原版，移走插件与音频文件（同时会在 `installer\uninstalled_archive\` 里为你保留一份 `mgrr_blades.ini` 伤害同调记录备份），**完全不需要重新下载游戏**！
+3. 从 v0.2.1 起，卸载器按资源清理当前容器和阎魔刀快照。遇到补丁不匹配时，保留现有文件和备份，按提示检查安装版本。
 
-> *万一你把解压文件夹删掉了*：也可以去 Releases 重新下载一次压缩包解压，直接双击里面的 `Uninstall_Mod.bat`，它同样能识别游戏目录里的 `*.backup-vanilla` 并一键还原！
+> 同时安装阎魔刀时，避免使用 v0.2.0 及更早的整包还原卸载器。请确认解压目录包含 `installer/lib_hf_containers.ps1`。
 
 ---
 
 ## 4. 常见问题排查（FAQ）
 
 ### Q1：之前安装 `v0.1.0` 时第 8 项提示「`wasteland_PC.rpack` 与原版不一致」，或安装报「容器结构校验失败」怎么办？
-- **自 `v0.1.2` 起已彻底解决跨区服 / 小黑盒等第三方 CDK 的 `wasteland_PC.rpack` 分包差异问题**！直接下载最新 `DL1-MGRR-HF-Blades-v0.1.4.zip` 解压并运行 `Install_Mod.bat`，无需验证完整性或重下游戏即可一键完成安装。
+- **自 `v0.1.2` 起已彻底解决跨区服 / 小黑盒等第三方 CDK 的 `wasteland_PC.rpack` 分包差异问题**！直接下载最新 `DL1-MGRR-HF-Blades-v0.2.1.zip` 解压并运行 `Install_Mod.bat`，无需验证完整性或重下游戏即可一键完成安装。
 - 若核心文件因磁盘损坏或曾被不兼容旧工具破坏而报「容器结构校验失败」：打开 Steam → 右键《Dying Light》→ **属性** → **已安装文件** → 点击 **【验证游戏文件的完整性】**，修复完成后再双击 `Install_Mod.bat` 即可。
 
 ### Q2：Windows Defender 或第三方杀毒软件提示拦截 `avifil32.dll` / `hf_blades_patcher.exe`？
