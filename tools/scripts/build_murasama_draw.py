@@ -66,9 +66,11 @@ def edit_tracks(blobs):
             continue
         f = list(track.fields)
         if track.name.endswith("_begin"):
-            # Use the same guard for entry and hold. The native gate and
-            # charge FX remain delayed until the 150 ms windup completes.
-            track.anm_name = HOLD
+            # Taps also enter ch_*_begin and fade it over the normal swing.
+            # Keep the standing grip for the 150 ms decision window so the
+            # blade cannot start moving toward the left hip before a tap.
+            # The sustained loop owns the guard pose and charge FX.
+            track.anm_name = STAND
             f[5:9] = [.15, 30., 0., 4.5]
             track.events = b""
             f[12] = 0
