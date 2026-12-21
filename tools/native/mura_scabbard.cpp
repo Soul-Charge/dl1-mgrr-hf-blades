@@ -36,7 +36,6 @@ using FnGetMeshColor       = const float* (__fastcall*)(const void* iModel, uint
 using FnSetMeshColor       = void         (__fastcall*)(void* iModel, uint32_t idx, const float* vec4Ptr);
 
 using FnAttachElement        = void         (__fastcall*)(void* model, void* childCtrl, int element, bool keepWorld);
-using FnDetachFromParent   = void         (__fastcall*)(void* iCtrl, bool keepWorld);
 using FnGetParent          = void*        (__fastcall*)(const void* iCtrl);
 using FnGetFlags           = uint32_t     (__fastcall*)(const void* iCtrl);
 using FnSetFlag            = void         (__fastcall*)(void* iCtrl, uint32_t flags);
@@ -77,7 +76,6 @@ struct ScabbardApi {
     FnSetMeshColor      setMeshColor      = nullptr;
 
     FnAttachElement       attachElement       = nullptr;
-    FnDetachFromParent  detachFromParent  = nullptr;
     FnGetParent         getParent         = nullptr;
     FnGetFlags          getFlags          = nullptr;
     FnSetFlag           setFlag           = nullptr;
@@ -90,9 +88,7 @@ struct ScabbardState {
     void*    scabbardGs         = nullptr;
     void*    attachedRig   = nullptr;
     bool     renderingEnabled   = false;
-    bool     spawnFailedOnLevel = false;
-
-    uint32_t lastFlags          = 0;
+    ULONGLONG retryAfter        = 0;
     bool     hasSyncedColor     = false;
     float    lastMeshColor[4]   = {1.0f, 1.0f, 1.0f, 1.0f};
 };
@@ -154,8 +150,7 @@ void ResetLevelHandles(void* newLevel) {
     g_st.scabbardGs         = nullptr;
     g_st.attachedRig   = nullptr;
     g_st.renderingEnabled   = false;
-    g_st.spawnFailedOnLevel = false;
-    g_st.lastFlags          = 0;
+    g_st.retryAfter         = 0;
     g_st.hasSyncedColor     = false;
 }
 
@@ -170,35 +165,24 @@ bool IsScabbardAlive() {
     return true;
 }
 
-void HideAndDetachIfAlive() {
+// An unequip can run inside the engine's hierarchy update. Detaching here
+// crashed on throws. Leave ownership and teardown to the level.
+void HideIfVisible() {
+    if (!g_st.renderingEnabled) return;
     if (!IsScabbardAlive()) {
-        if (g_st.scabbardGs != nullptr) {
-            g_st.scabbardGs       = nullptr;
-            g_st.attachedRig = nullptr;
-            g_st.renderingEnabled = false;
-        }
+        ResetLevelHandles(g_st.spawnedLevel);
         return;
     }
-
-    void* scModel = GsToModel(g_st.scabbardGs);
-    void* scCtrl  = GsToCtrl(g_st.scabbardGs);
-    if (g_st.renderingEnabled) {
-        g_api.enableRendering(scModel, false);
-        g_api.enableShadows(scModel, false);
-        g_st.renderingEnabled = false;
-    }
-    if (g_st.attachedRig != nullptr && g_api.detachFromParent) {
-        void* curParent = g_api.getParent ? g_api.getParent(scCtrl) : nullptr;
-        if (IsReadablePtr(curParent, 0x20)) {
-            g_api.detachFromParent(scCtrl, false);
-        }
-        g_st.attachedRig   = nullptr;
-    }
+    g_api.enableRendering(GsToModel(g_st.scabbardGs), false);
+    g_st.renderingEnabled = false;
+    LogMsg("[Scabbard1P] hidden, left grip retained");
 }
 
 bool SpawnScabbardForLevel(void* level) {
     if (!g_api.ready || !IsValidPtr(level)) return false;
 
+    ScopedGameTtlString ttlMesh("mgr_mura_saya.msh");
+    if (!ttlMesh.Valid()) return false;
     void* levelGs = reinterpret_cast<uint8_t*>(level) + 0x10;
     void* gsObj = g_api.createObject(levelGs, g_api.modelRtti, false, nullptr);
     if (!IsValidPtr(gsObj)) {
@@ -210,11 +194,6 @@ bool SpawnScabbardForLevel(void* level) {
     // CRITICAL: mark non-serializable so runtime 1P scabbard NEVER touches .sav!
     g_api.setSerializable(gsObj, false);
 
-    ScopedGameTtlString ttlMesh("mgr_mura_saya.msh");
-    if (!ttlMesh.Valid()) {
-        LogMsg("[Scabbard1P] GameMalloc failed for mesh name");
-        return false;
-    }
     g_api.setMeshName(scModel, &ttlMesh.str);
 
     g_api.initObject(gsObj, levelGs);
@@ -234,7 +213,6 @@ bool SpawnScabbardForLevel(void* level) {
     g_st.scabbardGs         = gsObj;
     g_st.attachedRig   = nullptr;
     g_st.renderingEnabled   = false;
-    g_st.lastFlags          = 0;
     g_st.hasSyncedColor     = false;
     LogMsg("[Scabbard1P] Spawned native non-serializable ModelObject=%p (gs=%p elems=%d)",
            scModel, gsObj, numElems);
@@ -254,18 +232,14 @@ void SyncRenderFlagsAndColorFromWeapon(void* scModel, void* scCtrl, void* wpnMod
     if (!IsReadablePtr(wpnModel, 0x30)) return;
     void* wpnCtrl = ModelToCtrl(wpnModel);
 
-    // 1. Copy 1P FPP COFlags bitmask (0x80 FPP pass | 0x58000 | 0x100000, clearing world shadow/cull bits)
+    // Synchronize only first-person render bits. Never overwrite hierarchy
+    // state with weapon flags. The engine can change the target independently.
     if (g_api.getFlags && g_api.setFlag && g_api.clearFlag) {
-        constexpr uint32_t kSafeFlagMask = ~(1u << 29);
-        uint32_t wpnFlags = g_api.getFlags(wpnCtrl) & kSafeFlagMask;
-        if (forceApply || wpnFlags != g_st.lastFlags) {
-            uint32_t curFlags = g_api.getFlags(scCtrl) & kSafeFlagMask;
-            uint32_t toClear  = curFlags & (~wpnFlags);
-            uint32_t toSet    = wpnFlags & (~curFlags);
-            if (toClear != 0) g_api.clearFlag(scCtrl, toClear);
-            if (toSet != 0)   g_api.setFlag(scCtrl, toSet);
-            g_st.lastFlags = wpnFlags;
-        }
+        constexpr uint32_t mask = 0x80u | 0x58000u | 0x100000u;
+        const auto desired = (g_api.getFlags(wpnCtrl) & mask) | 0x80u;
+        const auto current = g_api.getFlags(scCtrl) & mask;
+        if (current & ~desired) g_api.clearFlag(scCtrl, current & ~desired);
+        if (desired & ~current) g_api.setFlag(scCtrl, desired & ~current);
     }
 
     // 2. Copy MeshColor[0] so indoor/night/tint modulation matches main-hand Murasama 1:1
@@ -305,23 +279,26 @@ bool ModelValid(void* model) {
     return IsReadablePtr(model, 0x30) && InGameModule(*static_cast<void**>(model));
 }
 
-void* WeaponModel(void* player, void*& rig) {
+void* ResolveRig(void* player, void*& weapon) {
     if (!IsReadablePtr(player, 0x340)) return nullptr;
     void* anim = InterfaceResult(static_cast<uint8_t*>(player)+0x330, 1);
     if (!IsReadablePtr(anim, 0x1038)) return nullptr;
-    rig = InterfaceResult(static_cast<uint8_t*>(anim)+0x40, 2);
+    void* rig = InterfaceResult(static_cast<uint8_t*>(anim)+0x40, 2);
     if (!ModelValid(rig)) return nullptr;
     for (int off : {0x1020, 0x1028}) {
         void* mdl = *reinterpret_cast<void**>(static_cast<uint8_t*>(anim)+off);
-        if (!ModelValid(mdl)) continue;
+        if (mdl == rig || !ModelValid(mdl)) continue;
         int trail = g_api.element(mdl, "dtrailend1");
         if (trail < 0) trail = g_api.element(mdl, "DTrailEnd1");
         if (trail < 0) continue;
         int body = g_api.element(mdl, "body");
         if (body < 0) body = g_api.element(mdl, "Body");
-        if (!g_api.hidden(mdl, body < 0 ? trail : body)) return mdl;
+        if (!g_api.hidden(mdl, body < 0 ? trail : body)) {
+            weapon = mdl;
+            break;
+        }
     }
-    return nullptr;
+    return rig;
 }
 
 } // namespace
@@ -357,7 +334,6 @@ void Init(uintptr_t engineBase, uintptr_t gameBase) {
     g_api.setMeshColor      = reinterpret_cast<FnSetMeshColor>(bindEng("?SetMeshColor@IModelObject@@QEAAXIAEBVvec4@@@Z"));
 
     g_api.attachElement       = reinterpret_cast<FnAttachElement>(bindEng("?AttachChildToMeshElement@IModelObject@@QEAAXPEAVIControlObject@@H_N@Z"));
-    g_api.detachFromParent  = reinterpret_cast<FnDetachFromParent>(bindEng("?DetachFromParent@IControlObject@@QEAAX_N@Z"));
     g_api.getParent         = reinterpret_cast<FnGetParent>(bindEng("?GetParent@IControlObject@@QEBAPEAV1@XZ"));
     g_api.getFlags          = reinterpret_cast<FnGetFlags>(bindEng("?GetFlags@IControlObject@@QEBA?AW4TYPE@COFlags@@XZ"));
     g_api.setFlag           = reinterpret_cast<FnSetFlag>(bindEng("?SetFlag@IControlObject@@QEAAXW4TYPE@COFlags@@@Z"));
@@ -373,7 +349,7 @@ void Init(uintptr_t engineBase, uintptr_t gameBase) {
     g_api.ready = (g_api.element && g_api.hidden && g_api.getParent && g_api.getLevel && g_api.isLoading && g_api.createObject &&
                    g_api.setSerializable && g_api.initObject && g_api.activateOnModule &&
                    g_api.setMeshName && g_api.enableRendering && g_api.enableShadows &&
-                   g_api.attachElement && g_api.detachFromParent &&
+                   g_api.attachElement &&
                    g_api.getFlags && g_api.setFlag && g_api.clearFlag &&
                    g_api.setLocalXform && g_api.modelRtti && g_api.gameMalloc && g_api.gameFree);
 
@@ -382,8 +358,11 @@ void Init(uintptr_t engineBase, uintptr_t gameBase) {
            (g_api.getMeshColor && g_api.setMeshColor) ? 1 : 0);
 }
 
+static void ShowOnRig(void* level, void* rig, void* weapon);
+
 void Tick(void* player, bool equipped, bool holding) {
-    if (!g_api.ready || (!holding && !g_st.attachedRig && player)) return;
+    if (!g_api.ready) return;
+    if (player && (!equipped || !holding) && !g_st.spawnedLevel) return;
 
     if (!IsReadablePtr(player, 0x60)) {
         if (g_st.spawnedLevel != nullptr) {
@@ -400,43 +379,40 @@ void Tick(void* player, bool equipped, bool holding) {
         return;
     }
 
-    // A slash only changes visibility. Never modify the scene hierarchy
-    // from the release animation or repeatedly detach between holds.
-    if (!equipped) {
-        HideAndDetachIfAlive();
+    if (!equipped || !holding) {
+        HideIfVisible();
         return;
     }
-    if (!holding) {
-        if (g_st.renderingEnabled && IsScabbardAlive()) {
-            g_api.enableRendering(GsToModel(g_st.scabbardGs), false);
-            g_st.renderingEnabled = false;
-            LogMsg("[Scabbard1P] hidden, left grip retained");
-        }
-        return;
-    }
-    void* rig = nullptr;
-    void* wpnModel = WeaponModel(player, rig);
-    if (!wpnModel || rig == wpnModel) {
-        HideAndDetachIfAlive();
-        return;
+    void* weapon = nullptr;
+    void* rig = ResolveRig(player, weapon);
+    if (!rig) return; // A transient animation gap must not cancel a guard.
+    ShowOnRig(level, rig, weapon);
+}
+
+static void ShowOnRig(void* level, void* rig, void* weapon) {
+    if (g_st.attachedRig && g_st.attachedRig != rig) {
+        HideIfVisible();
+        ResetLevelHandles(level);
     }
 
     if (!IsScabbardAlive()) {
         g_st.scabbardGs       = nullptr;
         g_st.attachedRig = nullptr;
-        if (g_st.spawnFailedOnLevel) return;
+        g_st.renderingEnabled = false;
+        if (GetTickCount64() < g_st.retryAfter) return;
         if (!SpawnScabbardForLevel(level)) {
-            g_st.spawnFailedOnLevel = true;
+            g_st.retryAfter = GetTickCount64() + 500;
             return;
         }
     }
 
     void* scModel = GsToModel(g_st.scabbardGs);
     void* scCtrl  = GsToCtrl(g_st.scabbardGs);
-    // The FPP arm owns the sheath. The blade supplies only colour and flags.
-    // Never transfer the sheath to the weapon when a grip is unavailable.
-    if (g_st.attachedRig != rig || !g_api.getParent(scCtrl)) {
-        HideAndDetachIfAlive();
+    // Only attach an unparented model. The engine owns the old rig.
+    if (!g_api.getParent(scCtrl)) {
+        HideIfVisible();
+        if (!g_st.scabbardGs) return;
+        g_st.attachedRig = nullptr;
         int hand = g_api.element(rig, "l_hand");
         if (hand < 0) hand = g_api.element(rig, "L_Hand");
         if (hand < 0) hand = g_api.element(rig, "Bip01 L Hand");
@@ -454,7 +430,10 @@ void Tick(void* player, bool equipped, bool holding) {
         g_st.attachedRig = rig;
         LogMsg("[Scabbard1P] attached to left hand %d", hand);
     }
-    SyncRenderFlagsAndColorFromWeapon(scModel, scCtrl, wpnModel, !g_st.renderingEnabled);
+    if (g_st.attachedRig != rig) return;
+    // The weapon can be hidden during the draw blend. The arm is already
+    // in the same first-person pass and is available before the blade.
+    SyncRenderFlagsAndColorFromWeapon(scModel, scCtrl, weapon ? weapon : rig, !g_st.renderingEnabled);
     if (!g_st.renderingEnabled) {
         g_api.enableRendering(scModel, true);
         g_api.enableShadows(scModel, false);
