@@ -12,6 +12,7 @@ $ErrorActionPreference = "Stop"
 
 # 共享库：common_texts_all.bin 读写 / .pak 文本注入（Test-DlmmEnabled 等）
 . (Join-Path $PSScriptRoot "lib_textsbin.ps1")
+. (Join-Path $PSScriptRoot "lib_hf_containers.ps1")
 
 if ([string]::IsNullOrWhiteSpace($UiLang)) {
     $cult = [System.Globalization.CultureInfo]::CurrentUICulture.Name
@@ -47,7 +48,7 @@ function Test-HfBladesOwnedPak([string]$pakPath) {
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键安装程序 (v0.1.4)" "  DL1 x MGRR HF Blades One-Click Installer (v0.1.4)") -ForegroundColor Cyan
+Write-Host (Msg "  DL1 x MGRR 高频刀模组 一键安装程序 (v0.2.2)" "  DL1 x MGRR HF Blades One-Click Installer (v0.2.2)") -ForegroundColor Cyan
 Write-Host (Msg "  开发与实测环境: Windows 10 (64位) | 全区服/第三方 CDK 自动兼容" "  Tested on Windows 10 (64-bit) | All Steam Depots & Retail CDKs Supported") -ForegroundColor Yellow
 Write-Host (Msg "  提示: Windows 11 未测试兼容性，安装前建议先运行 Backup_Saves.bat 备份存档" "  Notice: Win11 untested. Please run Backup_Saves.bat to back up saves first!") -ForegroundColor Yellow
 Write-Host "============================================================" -ForegroundColor Cyan
@@ -215,113 +216,8 @@ Write-Host ""
 
 # 3. Patch 8 container archives
 Write-Host (Msg "[2/4] 正在注入双刀模型、贴图、发光材质、动画与多地图刀光特效..." "[2/4] Injecting blade meshes, textures, materials, animations & map FX...") -ForegroundColor Cyan
-Write-Host (Msg "      (首次安装会自动备份原版文件为 *.backup-vanilla，weapons_PC 约 3.2GB 需数秒，请勿关闭窗口)" "      (First run backs up vanilla files as *.backup-vanilla; weapons_PC ~3.2GB takes a few seconds)") -ForegroundColor Gray
-
-$patchItems = @(
-    @{ Patch="common_meshes_PC.rpack.hfbp";   Rel="DW\Data\common_meshes_PC.rpack";    Optional=$false; DescCn="世界模型与全局刀光贴图";     DescEn="World meshes & global FX textures" },
-    @{ Patch="weapons_PC.rpack.hfbp";         Rel="DW\Data\weapons_PC.rpack";          Optional=$false; DescCn="第一人称高模与双刀专属贴图"; DescEn="1P HQ meshes & custom blade textures" },
-    @{ Patch="optimized_dx11.mp.hfbp";        Rel="DW\Data\optimized_dx11.mp";         Optional=$false; DescCn="战术暗钢与村雨红刃自发光材质"; DescEn="Dark steel & Murasama emissive materials" },
-    @{ Patch="menu_shop_items_PC.rpack.hfbp"; Rel="DW\Data\menu_shop_items_PC.rpack";  Optional=$false; DescCn="背包与商店 256x256 武器预览图"; DescEn="256x256 inventory/shop preview icons" },
-    @{ Patch="common_anims_PC.rpack.hfbp";    Rel="DW\Data\common_anims_PC.rpack";     Optional=$false; DescCn="独立挥砍与村雨居合拔刀斩动画"; DescEn="Custom swings & Murasama Iai animations" },
-    @{ Patch="slums_PC.rpack.hfbp";           Rel="DW\Data\slums_PC.rpack";            Optional=$false; DescCn="贫民窟地图刀光与拔刀斩特效"; DescEn="Slums blade trails & Iai slash FX" },
-    @{ Patch="old_town_PC.rpack.hfbp";        Rel="DW\Data\old_town_PC.rpack";         Optional=$false; DescCn="老城区地图刀光与拔刀斩特效"; DescEn="Old Town blade trails & Iai slash FX" },
-    @{ Patch="wasteland_PC.rpack.hfbp";       Rel="DW_DLC17\Data\wasteland_PC.rpack";  Optional=$true;  DescCn="信徒乡村地图刀光与拔刀斩特效"; DescEn="The Following Countryside FX" }
-)
-
-$idx = 0
-$total = $patchItems.Count
-$workDir = Join-Path $installerDir "work"
-
-function Invoke-PatcherSafe([string[]]$argList) {
-    $prev = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $o = & $patcherExe @argList 2>&1
-        $c = $LASTEXITCODE
-        return @{ Code = $c; Text = (($o | ForEach-Object { "$_" }) -join " ").Trim() }
-    } finally {
-        $ErrorActionPreference = $prev
-    }
-}
-
-foreach ($item in $patchItems) {
-    $idx++
-    $pFile = Join-Path $patchesDir $item.Patch
-    $tFile = Join-Path $GameRoot $item.Rel
-    $bkFile = $tFile + ".backup-vanilla"
-    $desc = if ($isEn) { $item.DescEn } else { $item.DescCn }
-    Write-Host ("  [{0}/{1}] {2} ({3}) ..." -f $idx, $total, $item.Rel, $desc) -NoNewline
-
-    if (-not (Test-Path -LiteralPath $tFile)) {
-        if ($item.Optional) {
-            Write-Host (Msg " [跳过: 未检测到《信徒》DLC]" " [SKIP: The Following DLC not installed]") -ForegroundColor DarkYellow
-            continue
-        } else {
-            Write-Host (Msg " [失败]" " [FAILED]") -ForegroundColor Red
-            Write-Host (Msg "[错误] 找不到必需的游戏文件: $tFile" "[ERROR] Missing required game archive: $tFile") -ForegroundColor Red
-            exit 2
-        }
-    }
-
-    $chk = Invoke-PatcherSafe @("check", $pFile, $tFile)
-    if ($chk.Code -eq 0) {
-        Write-Host (" " + $chk.Text) -ForegroundColor Green
-        continue
-    }
-
-    $canProceed = $false
-    if ($chk.Code -eq 1) {
-        if (-not (Test-Path -LiteralPath $bkFile)) {
-            [System.IO.File]::Copy($tFile, $bkFile, $false)
-            $canProceed = $true
-        } else {
-            $bkChk = Invoke-PatcherSafe @("check", $pFile, $bkFile)
-            if ($bkChk.Code -eq 1) {
-                $canProceed = $true
-            }
-        }
-    } elseif ($chk.Code -eq 2 -and (Test-Path -LiteralPath $bkFile)) {
-        $bkChk = Invoke-PatcherSafe @("check", $pFile, $bkFile)
-        if ($bkChk.Code -eq 1) {
-            $canProceed = $true
-        }
-    }
-
-    if (-not $canProceed) {
-        if ($item.Optional) {
-            Write-Host (Msg " [跳过: 可选地图包校验异常，不影响本体与双刀核心功能]" " [SKIP: Optional DLC archive check failed; base game & blades unaffected]") -ForegroundColor DarkYellow
-            continue
-        }
-        Write-Host (Msg " [容器结构校验失败]" " [Archive structure check failed]") -ForegroundColor Red
-        Write-Host ""
-        Write-Host (Msg "[安装安全中止] $($item.Rel) 文件已损坏或缺少干净的原版备份！" "[ABORTED SAFELY] $($item.Rel) is corrupted or missing a clean vanilla backup!") -ForegroundColor Red
-        Write-Host (Msg "解决方法: 打开 Steam -> 右键《Dying Light》-> 属性 -> 已安装文件 -> 点击【验证游戏文件的完整性】，待修复完成后重新运行本安装程序即可。" "Solution: In Steam -> right-click Dying Light -> Properties -> Installed Files -> click [Verify integrity of game files], then run Install_Mod.bat again.") -ForegroundColor Yellow
-        exit 20
-    }
-
-    $res = Invoke-PatcherSafe @("apply", $pFile, $tFile)
-    if ($res.Code -eq 3 -or $res.Code -eq 6) {
-        if (-not (Test-Path -LiteralPath $workDir)) {
-            New-Item -ItemType Directory -Force -Path $workDir | Out-Null
-        }
-        $stageOut = Join-Path $workDir ((Split-Path $tFile -Leaf) + ".patched")
-        $res = Invoke-PatcherSafe @("build", $pFile, $bkFile, $stageOut)
-        if ($res.Code -eq 0) {
-            [System.IO.File]::Copy($stageOut, $tFile, $true)
-            [System.IO.File]::WriteAllBytes($stageOut, @())
-        }
-    }
-
-    if ($res.Code -eq 0) {
-        Write-Host (" " + $res.Text) -ForegroundColor Green
-    } elseif ($item.Optional) {
-        Write-Host (Msg " [跳过: 可选地图包注入异常，不影响本体游玩]" " [SKIP: Optional DLC archive patch failed; base game unaffected]") -ForegroundColor DarkYellow
-    } else {
-        Write-Host ((Msg " [失败: 退出码 " " [FAILED: exit code ") + $res.Code + "]") -ForegroundColor Red
-        Write-Host $res.Text -ForegroundColor Red
-        exit $res.Code
-    }
-}
+Write-Host (Msg "      将在当前文件上叠加高频刀，原文件保存在 HF-archive。" "      Applying HF to current files. Originals are retained in HF-archive.")
+$null = Invoke-HfContainerUpdate -GameRoot $GameRoot -InstallerDir $installerDir
 
 # 4. Deploy audio bank, WAVs, and native plugin DLL
 Write-Host ""
@@ -421,7 +317,7 @@ if ($dlmmEnabled) {
     $hasHeader = $false
     foreach ($l in $rawLines) {
         if ($l.Trim() -eq "[PakMounts]") { $hasHeader = $true }
-        if ($l -notmatch 'MGRR_HF_Blades\.pak' -and $l -notmatch 'MGRR_HF_Blades_text_') {
+        if ($l -notmatch '^\s*Data(?:3|[a-z]{2})\.pak\s*=\s*(?:\.?[\\/])?mods[\\/]MGRR_HF_Blades[\\/]MGRR_HF_Blades(?:_text_[a-z]+)?\.pak\s*(?:[#;].*)?$') {
             $outLines.Add($l)
         }
     }
@@ -511,7 +407,7 @@ if ($textErrList.Count -gt 0) {
 
 # 5.3 manifest 账本（含文本注入账目，供卸载脚本精准回滚）
 $manifestObj = [ordered]@{
-    version            = "0.1.4"
+    version            = "0.2.2"
     mode               = $mountMode
     lang               = $Lang
     installed_at       = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")

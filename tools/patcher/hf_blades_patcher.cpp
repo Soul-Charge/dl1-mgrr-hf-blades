@@ -11,7 +11,7 @@
 // Features:
 //   - Full UTF-16 wide-path support on Windows (safe with Chinese/non-ASCII paths)
 //   - 64-bit file offsets (_fseeki64 / uint64_t) for >3 GB archives (weapons_PC.rpack 3.3 GB)
-//   - Structural idempotency verification, automatic .backup-vanilla creation, upgrade re-patching,
+//   - Structural idempotency verification, selective HF removal, coexistence-aware installation,
 //     post-write readback verification, and atomic temp-file replacement
 
 #define WIN32_LEAN_AND_MEAN
@@ -266,26 +266,6 @@ bool copy_file_verified(const std::wstring& src, const std::wstring& dst, uint64
         _wremove(tmp.c_str());
         return false;
     }
-    return true;
-}
-
-bool compute_full_sha256(const std::wstring& path, uint8_t outSha[32]) {
-    FILE* fi = _wfopen(path.c_str(), L"rb");
-    if (!fi) return false;
-    Sha256Ctx ctx;
-    sha256_init(ctx);
-    const size_t kBufSz = 4 * 1024 * 1024;
-    std::vector<uint8_t> buf(kBufSz);
-    while (true) {
-        size_t n = std::fread(buf.data(), 1, kBufSz, fi);
-        if (n > 0) sha256_update(ctx, buf.data(), n);
-        if (n < kBufSz) {
-            if (std::ferror(fi)) { std::fclose(fi); return false; }
-            break;
-        }
-    }
-    std::fclose(fi);
-    sha256_final(ctx, outSha);
     return true;
 }
 
@@ -1064,9 +1044,9 @@ TargetState inspect_rp6_state(const std::wstring& targetPath, const PatchFileHea
         }
         if (!hasAnyMgr && !hasSentinel) {
             anyClean = true;
-        } else if (hasSentinel && trailerPos >= spec.fx_append_raw.size() &&
-                   std::memcmp(fxBytes.data() + trailerPos - spec.fx_append_raw.size(),
-                               spec.fx_append_raw.data(), spec.fx_append_raw.size()) == 0) {
+        } else if (hasSentinel && !spec.fx_append_raw.empty() &&
+                   std::search(fxBytes.begin(), fxBytes.begin()+trailerPos,
+                               spec.fx_append_raw.begin(), spec.fx_append_raw.end()) != fxBytes.begin()+trailerPos) {
             anyPatched = true;
         } else {
             anyUpgrade = true;
@@ -1185,10 +1165,13 @@ struct PreparedRp6Section {
     std::vector<uint8_t> blob; // full compressed/uncompressed blob OR appended tail for STREAM_APPEND_UNCOMP
 };
 
-bool apply_rp6_dynamic(FILE* fi, uint64_t fileSz, const Rp6PatchSpec& spec, OutWriter& out) {
+#include "remove_hf.inl"
+
+bool apply_rp6_dynamic(FILE* fi, uint64_t fileSz, const Rp6PatchSpec& spec, OutWriter& out, bool strip) {
     Rp6ArchiveHeaders rp;
     if (!read_rp6_headers(fi, fileSz, rp)) return false;
 
+    if (strip && !remove_hf_logicals(fi, rp, spec)) return false;
     const uint32_t origEntryCount = static_cast<uint32_t>(rp.entries.size());
     std::unordered_map<uint32_t, std::vector<uint8_t>> secCache;
     std::unordered_map<uint32_t, std::vector<uint8_t>> replacements;
@@ -1203,14 +1186,19 @@ bool apply_rp6_dynamic(FILE* fi, uint64_t fileSz, const Rp6PatchSpec& spec, OutW
         if (!find_fx_entry_index(rp, fxEi)) return false;
         if (!read_rp6_part_cached(fi, rp, fxEi, secCache, fxOrig)) return false;
         if (!scan_fx_blob(fxOrig, spec.fx_sentinel, trailerPos, hasSentinel, hasAnyMgr)) return false;
-        if (hasAnyMgr || hasSentinel) return false;
-
-        std::vector<uint8_t> fxMerged;
-        fxMerged.reserve(fxOrig.size() + spec.fx_append_raw.size());
-        fxMerged.insert(fxMerged.end(), fxOrig.begin(), fxOrig.begin() + trailerPos);
-        fxMerged.insert(fxMerged.end(), spec.fx_append_raw.begin(), spec.fx_append_raw.end());
-        fxMerged.insert(fxMerged.end(), fxOrig.begin() + trailerPos, fxOrig.end());
-        replacements[fxEi] = std::move(fxMerged);
+        if (strip) {
+            const auto& raw = spec.fx_append_raw;
+            auto end = fxOrig.begin() + trailerPos;
+            auto pos = std::search(fxOrig.begin(), end, raw.begin(), raw.end());
+            if (!hasSentinel || raw.empty() || pos == end ||
+                std::search(pos + raw.size(), end, raw.begin(), raw.end()) != end) return false;
+            fxOrig.erase(pos, pos + raw.size());
+            replacements[fxEi] = std::move(fxOrig);
+        } else {
+            if (hasAnyMgr || hasSentinel) return false;
+            fxOrig.insert(fxOrig.begin() + trailerPos, spec.fx_append_raw.begin(), spec.fx_append_raw.end());
+            replacements[fxEi] = std::move(fxOrig);
+        }
     }
 
     // 2. Prepare AnimScript dynamic merges
@@ -1229,6 +1217,11 @@ bool apply_rp6_dynamic(FILE* fi, uint64_t fileSz, const Rp6PatchSpec& spec, OutW
         if (!read_rp6_part_cached(fi, rp, p1Ei, secCache, d1)) return false;
         if (!parse_compiled_animscript(d0, d1, parsed)) return false;
 
+        if (strip) {
+            if (!remove_hf_tracks(parsed, am)) return false;
+            serialize_compiled_animscript(parsed, replacements[p0Ei], replacements[p1Ei]);
+            continue;
+        }
         std::unordered_set<std::string> existingNames;
         existingNames.reserve(parsed.tracks.size() + am.added_tracks.size());
         for (const auto& t : parsed.tracks) existingNames.insert(t.name);
@@ -1290,6 +1283,7 @@ bool apply_rp6_dynamic(FILE* fi, uint64_t fileSz, const Rp6PatchSpec& spec, OutW
 
     // 3. Register new logical resources (type_id-addressed, zero shift)
     for (const auto& add : spec.added_logicals) {
+        if (strip) break;
         if (rp.name_to_logical.count(add.name)) return false;
         uint32_t newLi = static_cast<uint32_t>(rp.logicals.size());
         if (newLi > 0xFFFFu) return false;
@@ -1682,7 +1676,7 @@ TargetState inspect_abdm_state(const std::wstring& targetPath, const PatchFileHe
     return STATE_NEEDS_UPGRADE;
 }
 
-bool apply_abdm_dynamic(FILE* fi, uint64_t fileSz, const AbdmPatchSpec& spec, OutWriter& out) {
+bool apply_abdm_dynamic(FILE* fi, uint64_t fileSz, const AbdmPatchSpec& spec, OutWriter& out, bool strip) {
     AbdmHeaderInfo info;
     if (!read_abdm_header_info(fi, fileSz, info)) return false;
 
@@ -1702,6 +1696,16 @@ bool apply_abdm_dynamic(FILE* fi, uint64_t fileSz, const AbdmPatchSpec& spec, Ou
     for (const auto& e : matEntries) matHashes.insert(e.hash);
 
     for (const auto& op : spec.ops) {
+        if (strip) {
+            auto& table = op.op_code == 1 ? strEntries : matEntries;
+            auto it = std::find_if(table.begin(), table.end(),
+                [&](const AbdmIdxEntry& e) { return e.hash == op.hash; });
+            if (it == table.end() || it->l1 != op.payload.size() ||
+                uint64_t(it->off) + it->l1 > fileSz ||
+                std::memcmp(buf.data()+it->off, op.payload.data(), it->l1)) return false;
+            table.erase(it);
+            continue;
+        }
         if (op.op_code == 1) {
             if (strHashes.count(op.hash)) continue;
             uint32_t off = static_cast<uint32_t>(buf.size());
@@ -1772,9 +1776,9 @@ TargetState inspect_target_state(const LoadedPatch& lp, const std::wstring& path
     return inspect_abdm_state(path, lp.hdr, lp.abdm);
 }
 
-int build_patched_file(const LoadedPatch& lp, const std::wstring& cleanSrcPath, const std::wstring& outPath, uint64_t& outSize, uint8_t outSha[32]) {
+int build_patched_file(const LoadedPatch& lp, const std::wstring& cleanSrcPath, const std::wstring& outPath, uint64_t& outSize, uint8_t outSha[32], bool strip = false) {
     TargetState srcState = inspect_target_state(lp, cleanSrcPath);
-    if (srcState != STATE_READY_VANILLA) {
+    if (srcState != (strip ? STATE_ALREADY_PATCHED : STATE_READY_VANILLA)) {
         std::printf("[ERR] Source archive is not a clean compatible Dying Light container (state=%d).\n", int(srcState));
         return 20;
     }
@@ -1794,8 +1798,8 @@ int build_patched_file(const LoadedPatch& lp, const std::wstring& cleanSrcPath, 
     }
 
     bool ok = (lp.hdr.format == 1)
-                ? apply_rp6_dynamic(fi, srcSz, lp.rp6, out)
-                : apply_abdm_dynamic(fi, srcSz, lp.abdm, out);
+                ? apply_rp6_dynamic(fi, srcSz, lp.rp6, out, strip)
+                : apply_abdm_dynamic(fi, srcSz, lp.abdm, out, strip);
     std::fclose(fi);
 
     if (!ok) {
@@ -1813,7 +1817,7 @@ int build_patched_file(const LoadedPatch& lp, const std::wstring& cleanSrcPath, 
 
     // Structural post-write readback verification across all regional/CDK variants
     TargetState postState = inspect_target_state(lp, outPath);
-    if (postState != STATE_ALREADY_PATCHED) {
+    if (postState != (strip ? STATE_READY_VANILLA : STATE_ALREADY_PATCHED)) {
         _wremove(outPath.c_str());
         std::printf("[ERR] Post-write structural verification failed (state=%d).\n", int(postState));
         return 5;
@@ -1843,24 +1847,25 @@ int cmd_check(const std::wstring& patchPath, const std::wstring& targetPath) {
         return 1;
     }
     if (st == STATE_NEEDS_UPGRADE) {
-        std::printf("[UPGRADE] Existing mod entries need update from backup\n");
+        std::printf("[UPGRADE] Unrecognized or older HF data; use the matching uninstaller first\n");
         return 2;
     }
     std::printf("[MISMATCH] Corrupt or unrecognized container format.\n");
     return 20;
 }
 
-int cmd_build(const std::wstring& patchPath, const std::wstring& vanillaSrcPath, const std::wstring& outPath) {
+int cmd_build(const std::wstring& patchPath, const std::wstring& vanillaSrcPath, const std::wstring& outPath, bool strip = false) {
+    if (strip && file_exists_w(outPath)) return 3;
     LoadedPatch lp;
     int lrc = load_and_parse_patch(patchPath, lp);
     if (lrc != 0) return lrc;
 
     uint64_t totalWritten = 0;
     uint8_t outSha[32];
-    int brc = build_patched_file(lp, vanillaSrcPath, outPath, totalWritten, outSha);
+    int brc = build_patched_file(lp, vanillaSrcPath, outPath, totalWritten, outSha, strip);
     if (brc != 0) return brc;
 
-    std::printf("[OK] Patched (%llu B, sha256:%s)\n",
+    std::printf("[OK] %s (%llu B, sha256:%s)\n", strip ? "Removed HF" : "Patched",
                 (unsigned long long)totalWritten, hex_short(outSha).c_str());
     return 0;
 }
@@ -1878,29 +1883,18 @@ int cmd_apply(const std::wstring& patchPath, const std::wstring& targetPath) {
         return 0;
     }
 
-    std::wstring backupPath = targetPath + L".backup-vanilla";
-    if (file_exists_w(backupPath)) {
-        TargetState bkState = inspect_target_state(lp, backupPath);
-        if (bkState != STATE_READY_VANILLA) {
-            std::printf("[ERR] Existing .backup-vanilla is not a clean compatible container (state=%d).\n", int(bkState));
-            return 20;
-        }
-    } else {
-        if (curState != STATE_READY_VANILLA) {
-            std::printf("[ERR] Target archive cannot be patched without a clean .backup-vanilla (state=%d).\n", int(curState));
-            return 20;
-        }
-        uint64_t targetSz = 0;
-        if (!get_file_size_w(targetPath, targetSz) || !copy_file_verified(targetPath, backupPath, targetSz)) {
-            std::printf("[ERR] Failed to create .backup-vanilla backup (check disk space / permissions).\n");
-            return 3;
-        }
+    // Never replace a mixed live archive with a stale vanilla snapshot.
+    if (curState != STATE_READY_VANILLA) return 20;
+    const auto backupPath = targetPath + L".backup-before-hf";
+    if (!file_exists_w(backupPath)) {
+        uint64_t size = 0;
+        if (!get_file_size_w(targetPath, size) || !copy_file_verified(targetPath, backupPath, size)) return 3;
     }
 
     std::wstring tmpOut = targetPath + L".tmp-hf-patch";
     uint64_t totalWritten = 0;
     uint8_t outSha[32];
-    int brc = build_patched_file(lp, backupPath, tmpOut, totalWritten, outSha);
+    int brc = build_patched_file(lp, targetPath, tmpOut, totalWritten, outSha);
     if (brc != 0) return brc;
 
     if (!atomic_replace_with_retry(tmpOut, targetPath)) {
@@ -1914,31 +1908,6 @@ int cmd_apply(const std::wstring& patchPath, const std::wstring& targetPath) {
     return 0;
 }
 
-int cmd_restore(const std::wstring& targetPath) {
-    std::wstring backupPath = targetPath + L".backup-vanilla";
-    if (!file_exists_w(backupPath)) {
-        std::printf("[SKIP] No .backup-vanilla found.\n");
-        return 0;
-    }
-    uint64_t bkSz = 0;
-    if (!get_file_size_w(backupPath, bkSz) || bkSz == 0) {
-        std::printf("[ERR] Backup file is empty or unreadable.\n");
-        return 3;
-    }
-    if (!atomic_replace_with_retry(backupPath, targetPath)) {
-        std::printf("[ERR] Failed to restore backup (make sure DyingLightGame.exe is closed).\n");
-        return 6;
-    }
-    uint8_t sha[32];
-    if (compute_full_sha256(targetPath, sha)) {
-        std::printf("[OK] Restored vanilla (%llu B, sha256:%s)\n",
-                    (unsigned long long)bkSz, hex_short(sha).c_str());
-    } else {
-        std::printf("[OK] Restored vanilla (%llu B)\n", (unsigned long long)bkSz);
-    }
-    return 0;
-}
-
 } // namespace
 
 extern "C" int wmain(int argc, wchar_t** argv) {
@@ -1948,7 +1917,7 @@ extern "C" int wmain(int argc, wchar_t** argv) {
             "  hf_blades_patcher.exe check   <patch.hfbp> <target_file>\n"
             "  hf_blades_patcher.exe build   <patch.hfbp> <vanilla_src> <out_file>\n"
             "  hf_blades_patcher.exe apply   <patch.hfbp> <target_file>\n"
-            "  hf_blades_patcher.exe restore <target_file>\n");
+            "  hf_blades_patcher.exe strip   <patch.hfbp> <current> <new_file>\n");
         return 1;
     }
 
@@ -1960,8 +1929,8 @@ extern "C" int wmain(int argc, wchar_t** argv) {
         rc = cmd_build(argv[2], argv[3], argv[4]);
     } else if (mode == L"apply" && argc == 4) {
         rc = cmd_apply(argv[2], argv[3]);
-    } else if (mode == L"restore" && argc == 3) {
-        rc = cmd_restore(argv[2]);
+    } else if (mode == L"strip" && argc == 5) {
+        rc = cmd_build(argv[2], argv[3], argv[4], true);
     } else {
         std::printf("[ERR] Invalid arguments.\n");
     }

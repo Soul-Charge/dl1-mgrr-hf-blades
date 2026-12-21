@@ -14,7 +14,7 @@ Usage:
         --dist-dir "<DIST_DIR_WITH_BUILT_PAKS_WAVS_CSB_DLL>" ^
         --patcher-exe dist/hf_blades_patcher.exe ^
         --out-dir "<OUT_RELEASE_DIR>" ^
-        --version 0.1.4
+        --version 0.2.2
 """
 
 from __future__ import annotations
@@ -150,6 +150,37 @@ def split_anim_actions(d1: bytes) -> List[bytes]:
 def pack_u16_ascii(text: str) -> bytes:
     raw = text.encode("ascii")
     return struct.pack("<H", len(raw)) + raw
+
+
+def upgrade_iai_patch(data: bytes) -> bytes:
+    """Migrate only the four exact begin records of the pinned v0.2.0 patch."""
+    header = struct.Struct("<4sHH32sQ32sQ32s")
+    magic, version, kind, digest, size, sig, _, _ = header.unpack_from(data)
+    body = data[header.size:]
+    if (magic, version, kind) != (b"HFBP", 2, 1) or hashlib.sha256(body).digest() != digest:
+        raise ValueError("Invalid RP6 patch")
+    fx, anim, length, packed = struct.unpack_from("<BBII", body)
+    raw = zlib.decompress(body[10:10 + packed])
+    if (fx, anim, len(raw)) != (0, 1, length):
+        raise ValueError("Expected animation merge block")
+
+    for direction in ("lr", "rl"):
+        name = pack_u16_ascii(f"fpp_mgrmura_melee_attack_ch_{direction}_begin")
+
+        def record(blend, end, pose):
+            fields = struct.pack(anim_mod.REC_FMT, 0, 588, 0, 0, 1, blend, 30., 0., end,
+                                 0, 0, 0, 0, 32761)
+            return name + fields + struct.pack("<I", 0) + pack_u16_ascii(pose)
+
+        old = record(.15, 4.5, "m_fpp_mgrmura_ready")
+        if raw.count(old) != 2:
+            raise ValueError(f"Unexpected {direction} windup in HF patch")
+        raw = raw.replace(old, record(.40, 12., "m_fpp_mgrmura_hold"))
+
+    compressed = zlib.compress(raw, 9)
+    body = struct.pack("<BBII", fx, anim, len(raw), len(compressed)) + compressed + body[10 + packed:]
+    # Old output signature must never short-circuit structural checks.
+    return header.pack(magic, version, kind, hashlib.sha256(body).digest(), size, sig, 0, bytes(32)) + body
 
 
 def build_anim_merge_spec(ro: rpack.Rpack, rn: rpack.Rpack, lname: str) -> bytes:
@@ -418,11 +449,13 @@ def validate_newtexts_json(path: str, expected_entries: int = NEWTEXTS_ENTRY_COU
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build DL1 x MGRR HF Blades standalone release ZIP.")
-    ap.add_argument("--game-root", required=True, help="Path to Dying Light installation with patched files + vanilla backups")
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--game-root", help="Isolated HF-only installation with matching vanilla backups")
+    source.add_argument("--reuse-v020", help="Verified v0.2.0 installer ZIP for HF-only patches with the Iai update")
     ap.add_argument("--dist-dir", required=True, help="Directory containing built .pak, .csb, .wav, and avifil32.dll")
     ap.add_argument("--patcher-exe", required=True, help="Compiled hf_blades_patcher.exe path")
     ap.add_argument("--out-dir", required=True, help="Output directory for staging and final release ZIP")
-    ap.add_argument("--version", default="0.1.4", help="Release version string (without leading v)")
+    ap.add_argument("--version", default="0.2.2", help="Release version string (without leading v)")
     args = ap.parse_args()
 
     if not os.path.isfile(args.patcher_exe):
@@ -445,15 +478,31 @@ def main() -> int:
 
     # 1. Generate 8 dynamic HFBP v2 container patches
     print("=== [1/4] Generating dynamic cross-CDK .hfbp (v2) container patches ===")
-    for kind, rel, hfbp_name in CONTAINER_TARGETS:
-        patched_p = os.path.join(args.game_root, rel)
-        orig_p = find_vanilla_backup(patched_p)
-        out_hfbp = os.path.join(patches_dir, hfbp_name)
-        if kind == "RP6":
-            build_rp6_v2_hfbp(orig_p, patched_p, out_hfbp)
-        else:
-            build_abdm_v2_hfbp(orig_p, patched_p, out_hfbp)
-        print(f"  {hfbp_name:32s} -> {os.path.getsize(out_hfbp)/1024:8.1f} KB  (src backup: {os.path.basename(orig_p)})")
+    if args.reuse_v020:
+        # Never infer HF ownership from differences in a multi-mod game folder.
+        with open(args.reuse_v020, "rb") as src:
+            digest = hashlib.sha256(src.read()).hexdigest()
+            if digest != "2a48fb5532bfd4d980ca15efe1cc9ee60163719e9c61c6df673c3372071ed66b":
+                raise SystemExit("Expected the published HF-only v0.2.0 archive")
+            with zipfile.ZipFile(src) as bundle:
+                for _, _, name in CONTAINER_TARGETS:
+                    data = bundle.read("installer/patches/" + name)
+                    if name == "common_anims_PC.rpack.hfbp":
+                        with open(os.path.join(patches_dir, name + ".v020"), "xb") as legacy:
+                            legacy.write(data)
+                        data = upgrade_iai_patch(data)
+                    with open(os.path.join(patches_dir, name), "xb") as out:
+                        out.write(data)
+    else:
+        for kind, rel, hfbp_name in CONTAINER_TARGETS:
+            patched_p = os.path.join(args.game_root, rel)
+            orig_p = find_vanilla_backup(patched_p)
+            out_hfbp = os.path.join(patches_dir, hfbp_name)
+            if kind == "RP6":
+                build_rp6_v2_hfbp(orig_p, patched_p, out_hfbp)
+            else:
+                build_abdm_v2_hfbp(orig_p, patched_p, out_hfbp)
+            print(f"  {hfbp_name:32s} -> {os.path.getsize(out_hfbp)/1024:8.1f} KB  (src backup: {os.path.basename(orig_p)})")
 
     # 2. Copy prebuilt dist files (script pak, native plugin, audio bank, wavs)
     print("=== [2/4] Staging mod binaries, audio, and the script package ===")
@@ -482,6 +531,7 @@ def main() -> int:
     shutil.copy2(os.path.join(tpl_dir, "configure_mod.ps1"), os.path.join(inst_dir, "configure_mod.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "install.ps1"), os.path.join(inst_dir, "install.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "lib_textsbin.ps1"), os.path.join(inst_dir, "lib_textsbin.ps1"))
+    shutil.copy2(os.path.join(tpl_dir, "lib_hf_containers.ps1"), os.path.join(inst_dir, "lib_hf_containers.ps1"))
     shutil.copy2(os.path.join(tpl_dir, "uninstall.ps1"), os.path.join(inst_dir, "uninstall.ps1"))
 
     # Verify encoding invariants

@@ -1,6 +1,6 @@
 # DL1 × MGRR 高频刀模组（公开版）
 
-> 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Latest Release (`v0.1.4`)](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**
+> 🌐 **English Guide (Installation, Controls & FAQ)**: **[docs/INSTALL_EN.md](docs/INSTALL_EN.md)** | **[Download Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**
 
 > [!WARNING]
 > **版本风险提示（`v0.1.4`）与系统兼容性声明**
@@ -22,20 +22,20 @@
 > 📖 **更详细的图文/分步排查说明与按键玩法请看 👉 [《小白保姆级安装、游玩与卸载教程》(docs/INSTALL.md)](docs/INSTALL.md)**
 
 1. **下载成品安装包（⚠️ 切勿点错按钮）**：
-   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.1.4.zip`**（内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、一键存档备份、**可视化锻造材料与攻速面板配置工具**与**跨区服/全 CDK 动态一键安装程序**）。
+   - 点击本页面右侧的 **[Releases](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases)**，在最新版本下方的 `Assets` 中下载 **`DL1-MGRR-HF-Blades-v0.2.1.zip`**（内含全部双刀模型、贴图、发光材质、动画、刀光、音效、脚本包、一键存档备份、**可视化锻造材料与攻速面板配置工具**与**跨区服/全 CDK 动态一键安装程序**）。
    - ❌ **不要**点击页面右上角绿色的 `<> Code -> Download ZIP`，也不要点 `Source code (zip)`（那是给开发者看的纯源代码，不含模组成品）。
-2. **完整解压并一键备份存档**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹；建议先双击运行文件夹中的 **`Backup_Saves.bat`**，脚本会自动扫描你的 Steam / 本地存档并直接备份在当前文件夹下的 `DL1_SaveBackup_<时间戳>\` 目录中。
+2. **完整解压并一键备份存档**：先完全退出游戏，将下载的 `.zip` 压缩包**全部解压**到任意文件夹；建议先双击运行文件夹中的 **`Backup_Saves.bat`**，脚本会自动扫描你的 Steam / 本地存档并直接备份在当前文件夹下的 `DL1_SaveBackup_<时间戳>` 目录中。
 3. **双击一键安装**：双击运行解压文件夹中的 **`Install_Mod.bat`**：
    - 程序会自动识别你的 Steam《消逝的光芒》目录（直接按 `Enter` 回车确认；若未自动找到会弹窗让你点选含 `DyingLightGame.exe` 的目录）；
    - 按 `Enter` 回车选择 **简体中文**（输入 `2` 回车为英文）；
    - **自动兼容全环境与全渠道 CDK（`v0.1.4` 升级）**：支持**纯净原版**（自动备份并直装 `DW\Data3.pak`）与**已装 DLMM 模组管理器**（自动挂载 `mods\mods.ini` 多模组共存），采用 RP6L/ABDM 结构化动态注入，**通吃 Steam 各区服直购与小黑盒/杉果等全部零售 CDK 版本（含日区 Depot 302108 / 全球 ROW / 增强版 / 决定版）**；未购买《信徒》DLC 时自动跳过乡村地图。
-   - 等待约 10～30 秒提示绿色 **「安装成功！」** 即可启动游戏！（此前安装 `v0.1.0` 卡在第 8 项的玩家直接解压 `v0.1.4` 双击 `Install_Mod.bat` 即可无缝补全。）
+   - 等待容器校验完成，看到「安装成功」后再启动游戏。
 4. **自定义武器制作材料数量与开启游戏内攻速面板**：
    - 双击附带的 **`Configure_Mod.bat`** 即可打开图形界面：
      - **武器制作材料数量调整**（不在游戏内调整）：自由修改高频刀、高频村雨与共振同调所需的各项现有材料数量（支持一键减半或最低数量），并可将高频村雨所需的**「塔希尔的武器」切换为「中古长剑」或「武士刀」**；
      - **游戏内攻速面板总开关**：默认关闭以保障原版稳定性；勾选开启并保存后，方可在游戏内按 **`F8`** 呼出面板，将首行 **`SPEED OVERRIDE`** 开关拨至 **`ON`** 后实时调整双刀与 `X` 键**刀刃模式**的挥刀攻速逻辑。
 
-- **如何一键干净卸载**：完全退出游戏后，双击解压目录中的 **`Uninstall_Mod.bat`** 回车即可秒级还原所有原版文件，无需在 Steam 重新下载游戏。
+- **多模组卸载**：退出游戏，用含有 `lib_hf_containers.ps1` 的新版安装包运行 `Uninstall_Mod.bat`。它会逐项移除高频刀资源，同时清理阎魔刀快照中的高频刀条目。旧版卸载器可能整包还原，覆盖其他模组。每次操作建议预留 15 GB，原文件存于游戏目录的 `HF-archive`。
 
 ### 实机截图预览
 

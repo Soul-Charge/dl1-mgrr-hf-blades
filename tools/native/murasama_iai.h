@@ -419,8 +419,7 @@ bool HandleMurasamaIaiAnimUpdate(AnimTrackInstance* self, const char* trackName,
     }
     if (ContainsCI(trackName, "_begin")) {
         ObserveIaiWindup(self, false);
-        // The 4.5-frame decision window follows the real input threshold.
-        // Never accelerate into the guard on a tap, even in blade mode.
+        // Keep the entry blend independent of blade mode and input threshold.
         self->speedMul = 1.0f;
         return true;
     }

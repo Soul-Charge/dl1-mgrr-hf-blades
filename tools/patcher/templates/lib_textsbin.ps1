@@ -736,6 +736,9 @@ function Update-TextsBinLooseFile {
         foreach ($key in @($KeysToRemove)) {
             $keyText = [string]$key
             if ($table.Contains($keyText)) {
+                # A later mod may have reused an HF key. Preserve its value.
+                if ($null -ne $Entries -and (!$Entries.Contains($keyText) -or
+                    [string]$table[$keyText] -cne [string]$Entries[$keyText])) { continue }
                 $table.Remove($keyText)
                 $removed.Add($keyText)
             }
@@ -773,7 +776,7 @@ function Update-TextsBinLooseFile {
                 }
             }
         } else {
-            foreach ($key in @($KeysToRemove)) {
+            foreach ($key in $removed) {
                 if ($checkTable.Contains([string]$key)) {
                     throw ("Verification failed: key '{0}' still present after removal in {1}." -f [string]$key, $FilePath)
                 }
@@ -866,6 +869,9 @@ function Update-TextsBinInPak {
         foreach ($key in @($KeysToRemove)) {
             $keyText = [string]$key
             if ($table.Contains($keyText)) {
+                # A later mod may have reused an HF key. Preserve its value.
+                if ($null -ne $Entries -and (!$Entries.Contains($keyText) -or
+                    [string]$table[$keyText] -cne [string]$Entries[$keyText])) { continue }
                 $table.Remove($keyText)
                 $removed.Add($keyText)
             }
@@ -912,7 +918,7 @@ function Update-TextsBinInPak {
                     }
                 }
             } else {
-                foreach ($key in @($KeysToRemove)) {
+                foreach ($key in $removed) {
                     if ($vTable.Contains([string]$key)) {
                         throw ("Verification failed: key '{0}' still present after removal in {1}." -f [string]$key, $PakPath)
                     }
@@ -1130,6 +1136,8 @@ function Invoke-HfBladesTextUnpatch {
         [Parameter()][string[]]$ManifestLoose
     )
 
+    $hfCn = Read-TextEntriesJson (Join-Path $PSScriptRoot 'files\newtexts_cn.json')
+    $hfEn = Read-TextEntriesJson (Join-Path $PSScriptRoot 'files\newtexts_en.json')
     $unpatchedPaks = New-Object System.Collections.Generic.List[string]
     $unpatchedLoose = New-Object System.Collections.Generic.List[string]
     $errors = New-Object System.Collections.Generic.List[string]
@@ -1183,7 +1191,9 @@ function Invoke-HfBladesTextUnpatch {
         if (-not (Test-Path -LiteralPath $pakPath)) { continue }
         $rel = ConvertTo-HfTbRelativePath -BasePath $GameRoot -Path $pakPath
         try {
-            $res = Update-TextsBinInPak -PakPath $pakPath -Mode "Remove" -KeysToRemove $keyList
+            $owned = $hfEn
+            if ($rel -match '(^|[\\/])Data(Cn|Tw)(\.pak$|[\\/])') { $owned = $hfCn }
+            $res = Update-TextsBinInPak -PakPath $pakPath -Mode "Remove" -KeysToRemove $keyList -Entries $owned
             if ($res.Changed) {
                 $unpatchedPaks.Add($rel) | Out-Null
             }
@@ -1196,7 +1206,9 @@ function Invoke-HfBladesTextUnpatch {
         if (-not (Test-Path -LiteralPath $loosePath)) { continue }
         $rel = ConvertTo-HfTbRelativePath -BasePath $GameRoot -Path $loosePath
         try {
-            $res = Update-TextsBinLooseFile -FilePath $loosePath -Mode "Remove" -KeysToRemove $keyList
+            $owned = $hfEn
+            if ($rel -match '(^|[\\/])Data(Cn|Tw)(\.pak$|[\\/])') { $owned = $hfCn }
+            $res = Update-TextsBinLooseFile -FilePath $loosePath -Mode "Remove" -KeysToRemove $keyList -Entries $owned
             if ($res.Changed) {
                 $unpatchedLoose.Add($rel) | Out-Null
             }
