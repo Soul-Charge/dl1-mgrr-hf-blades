@@ -441,12 +441,12 @@ void Tick(void* player, bool equipped, bool holding) {
         if (hand < 0) hand = g_api.element(rig, "L_Hand");
         if (hand < 0) hand = g_api.element(rig, "Bip01 L Hand");
         if (hand < 0) return;
-        // Local left holder from LEFT_GRIP multiplied by the inverse of
-        // the Murasama mesh holder. No animated offset in sheath space.
+        // Offset from the offscreen wrist to the original guard anchor,
+        // multiplied by the inverse Murasama mesh holder.
         alignas(16) static constexpr float grip[12] = {
-             .05399642f, -.18888100f,  .98051433f,  .08417921f,
-            -.00012767f, -.98194816f, -.18915017f,  .19623179f,
-             .99854112f,  .01008826f, -.05304580f, -.02600663f,
+             .34855133f, -.82525227f,  .44437671f,  .32136600f,
+             .02021368f, -.46737955f, -.88382564f,  .05987300f,
+             .93707170f,  .31704110f, -.14622438f, -.17884100f,
         };
         g_api.attachElement(rig, scCtrl, hand, false);
         if (!g_api.getParent(scCtrl)) return;

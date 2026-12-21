@@ -37,8 +37,10 @@ def verify(old, new):
         for name in (draw.STAND, draw.READY, draw.HOLD)
     ]
     assert draw.parts(old, draw.STAND) == draw.parts(new, draw.STAND)
-    assert {h for h in ready if ready[h] != stand[h]} == {key(n) for n in draw.LEFT_GRIP}
-    assert all(ready[key(n)] == hold[key(n)] for n in draw.LEFT_GRIP)
+    original = poses.build_low_iaido_idle_anm2(draw.parts(new, draw.STAND)[0])
+    assert draw.parts(new, draw.HOLD)[0] == original
+    assert {h for h in ready if ready[h] != stand[h]} <= {key(n) for n in draw.LEFT_ANCHOR}
+    assert all(ready[key(n)] == hold[key(n)] for n in draw.LEFT_ANCHOR)
     np.testing.assert_array_equal(list(arm(ready, "r")), list(arm(stand, "r")))
     wrist, holder = list(arm(hold, "l"))[-2:]
     blade = list(arm(hold, "r"))[-1]

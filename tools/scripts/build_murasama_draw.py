@@ -58,26 +58,18 @@ def make_saya(carrier, saya_json=None):
 
 
 
-# Left grip solved in the FPP skeleton's local rotations. The palm centre
-# is 218 mm along the blade, just behind the mouth. Keep the same grip
-# throughout the transition so the sheath never chases the right hand.
-LEFT_GRIP = {
-    "l_clavicle": (.42344396, .62904320, -.15821755),
-    "l_upperarm": (-.16746643, -.06909957, -.19283259),
-    "l_forearm": (-.18026514, -.51873425, -.03339034),
-    "l_hand": (-.46261120, -.07546011, -.13102243),
-    "l_handholder": (.62719791, -.11403016, .59418375, .08417921, .19623179, -.02600663),
-}
+LEFT_ANCHOR = ("l_clavicle", "l_upperarm", "l_forearm", "l_hand", "l_handholder")
 
 
-def grip_pose(source):
-    # Same static ANM2 layout checked by the shared stand reader.
-    poses._parse_stand_reference(source)
-    hashes = struct.unpack_from("<80I", source, 0x20)
-    out = bytearray(source)
-    for name, values in LEFT_GRIP.items():
-        idx = hashes.index(poses._bone_hash41(name))
-        struct.pack_into(f"<{len(values)}f", out, 0x190 + idx * 36, *values)
+def ready_pose(stand, hold):
+    # Keep the left wrist below the view throughout entry, hold and draw.
+    # Only its offset attachment is visible once charging is confirmed.
+    ref = poses._parse_stand_reference(hold)
+    hashes = struct.unpack_from("<80I", stand, 0x20)
+    out = bytearray(stand)
+    for name in LEFT_ANCHOR:
+        bone = poses._bone_hash41(name)
+        struct.pack_into("<9f", out, 0x190 + hashes.index(bone) * 36, *ref[bone])
     return bytes(out)
 
 
@@ -121,8 +113,8 @@ def stage(src, out, is_mesh):
             new[SAYA] = ("mgr_hf_murasama", make_saya(parts(pack, "mgr_hf_murasama")))
         else:
             stand = parts(pack, STAND)[0]
-            new[READY] = (STAND, [grip_pose(stand)])
-            hold = grip_pose(poses.build_low_iaido_idle_anm2(stand))
+            hold = poses.build_low_iaido_idle_anm2(stand)
+            new[READY] = (STAND, [ready_pose(stand, hold)])
             draw = poses.strip_anm2_camera_bones(parts(pack, SWING)[0], poses._parse_stand_reference(hold))
             new[HOLD], new[DRAW] = (STAND, [hold]), (SWING, [draw])
             for table in ("anims_player", "anims_player_man_all"):
