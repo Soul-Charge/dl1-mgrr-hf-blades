@@ -1,6 +1,6 @@
 ======================================================================
   Dying Light 1 x Metal Gear Rising: Revengeance - HF Blades Mod
-  Version: v0.2.1 | Quick Install & Usage Guide
+  Version: v0.2.2 | Quick Install & Usage Guide
 ======================================================================
 
 [IMPORTANT NOTICE - PLEASE READ FIRST]

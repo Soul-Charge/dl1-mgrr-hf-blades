@@ -30,11 +30,22 @@ function Invoke-HfContainerUpdate {
             if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked file: $path" }
             $result = & $exe check $patch $path
             $code = $LASTEXITCODE
+            $legacy = $null
+            if ($code -eq 2 -and $name -eq 'common_anims_PC.rpack' -and
+                (Test-Path -LiteralPath "$patch.v020" -PathType Leaf)) {
+                # Only accept a fully matched legacy patch. Keep unknown changes intact.
+                $null = & $exe check "$patch.v020" $path
+                if ($LASTEXITCODE -eq 0) {
+                    $legacy = "$patch.v020"
+                    $code = 1 - $skip
+                }
+            }
             if ($code -eq $skip) { Write-Host "[SKIP] $path"; continue }
             if ($code -ne (1 - $skip)) {
                 throw "补丁与资源不匹配，已停止。Patch mismatch ($code) $path $result"
             }
             $plan += [pscustomobject]@{
+                Legacy = $legacy
                 Path = $path; Patch = $patch; Hash = (Get-FileHash -LiteralPath $path).Hash
                 Output = Join-Path $archive ($file.Name + '.new')
                 Backup = Join-Path $archive $file.Name
@@ -43,7 +54,11 @@ function Invoke-HfContainerUpdate {
     }
     if (!$plan.Count) { return 0 }
     $required = 0L
-    foreach ($item in $plan) { $required += (Get-Item -LiteralPath $item.Path).Length }
+    foreach ($item in $plan) {
+        $size = (Get-Item -LiteralPath $item.Path).Length
+        $required += $size
+        if ($item.Legacy -and !$Uninstall) { $required += $size }
+    }
     $volume = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($GameRoot))
     if ($volume.AvailableFreeSpace -lt ($required + 128MB)) {
         throw "共享容器暂存空间不足。Not enough free space on $($volume.Name)"
@@ -52,7 +67,17 @@ function Invoke-HfContainerUpdate {
     Write-Host "[HF] $mode / $archive"
     foreach ($item in $plan) {
         Write-Host "[HF] $($item.Path)"
-        & $exe $mode $item.Patch $item.Path $item.Output | Out-Host
+        $source = $item.Path
+        $spec = $item.Patch
+        if ($item.Legacy) {
+            if ($Uninstall) { $spec = $item.Legacy }
+            else {
+                $source = $item.Output + '.base'
+                & $exe strip $item.Legacy $item.Path $source | Out-Host
+                if ($LASTEXITCODE -ne 0) { throw "Failed to stage legacy removal: $($item.Path)" }
+            }
+        }
+        & $exe $mode $spec $source $item.Output | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Failed to stage $($item.Path). Originals unchanged." }
     }
     # Commit only after every output has passed native structural readback.

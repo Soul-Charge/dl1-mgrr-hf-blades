@@ -53,7 +53,7 @@ def verify(old, new):
     # Invert the imported holder's X rotation (sin = -0.18766).
     np.testing.assert_allclose(wrist @ local, blade @ matrix(
         [np.tan(np.arcsin(.18766) / 4), 0, 0, 0, 0, 0]), atol=1e-5)
-    print("Neutral tap, fixed left grip and seated alignment passed")
+    print("Reference pose, fixed left grip and seated alignment passed")
 
     for table in ("anims_player", "anims_player_man_all"):
         before, after = [draw.anim.parse_animscript(*draw.parts(pack, table))
@@ -64,17 +64,18 @@ def verify(old, new):
         for a, b in zip(before.tracks, after.tracks):
             assert a.name == b.name and a.events == b.events
             if a.name in {"fpp_mgrmura_melee_attack_ch_" + d + "_begin" for d in ("lr", "rl")}:
-                assert b.anm_name == draw.READY and a.fields == b.fields
-                assert b.fields[6:9] == (30., 0., 4.5) and not b.events
+                assert b.anm_name == draw.HOLD and abs(b.fields[5] - .40) < 1e-6
+                assert a.fields[:5] == b.fields[:5] and a.fields[9:] == b.fields[9:]
+                assert b.fields[6:9] == (30., 0., 12.) and not b.events
                 changed.add(a.name)
             elif a.name in {"fpp_mgrmura_melee_attack_ch_" + d + "_loop" for d in ("lr", "rl")}:
                 assert b.anm_name == draw.HOLD and abs(b.fields[5] - .20) < 1e-6
-                assert a.fields[:5] == b.fields[:5] and a.fields[6:] == b.fields[6:]
-                changed.add(a.name)
+                assert a.fields == b.fields and a.anm_name == b.anm_name
+                assert len(b.events) == 24
             else:
                 assert (a.fields, a.anm_name) == (b.fields, b.anm_name)
-        assert len(changed) == 4
-        print(table, len(after.tracks), "tracks, only 2 entries + 2 loop blends allowed")
+        assert len(changed) == 2
+        print(table, len(after.tracks), "tracks, only 2 windups allowed, loop FX preserved")
 
 
 if __name__ == "__main__":

@@ -82,12 +82,10 @@ def edit_tracks(blobs):
             continue
         f = list(track.fields)
         if track.name.endswith("_begin"):
-            # Taps also enter ch_*_begin and fade it over the normal swing.
-            # Keep the standing grip for the 150 ms decision window so the
-            # blade cannot start moving toward the left hip before a tap.
-            # The sustained loop owns the guard pose and charge FX.
-            track.anm_name = READY
-            f[5:9] = [.15, 30., 0., 4.5]
+            # The engine may stay on begin until release after a weapon swap.
+            # Blend into the seated grip here. Only loop owns charge FX.
+            track.anm_name = HOLD
+            f[5:9] = [.40, 30., 0., 12.]
             track.events = b""
             f[12] = 0
         elif track.name.endswith("_loop"):
