@@ -358,11 +358,11 @@ void Init(uintptr_t engineBase, uintptr_t gameBase) {
            (g_api.getMeshColor && g_api.setMeshColor) ? 1 : 0);
 }
 
-static void ShowOnRig(void* level, void* rig, void* weapon);
+static void UpdateOnRig(void* level, void* rig, void* weapon, bool holding);
 
-void Tick(void* player, bool equipped, bool holding) {
+void Tick(void* player, bool equipped, bool holding, bool prepare) {
     if (!g_api.ready) return;
-    if (player && (!equipped || !holding) && !g_st.spawnedLevel) return;
+    if (player && (!equipped || (!holding && !prepare)) && !g_st.spawnedLevel) return;
 
     if (!IsReadablePtr(player, 0x60)) {
         if (g_st.spawnedLevel != nullptr) {
@@ -381,15 +381,17 @@ void Tick(void* player, bool equipped, bool holding) {
 
     if (!equipped || !holding) {
         HideIfVisible();
-        return;
+        if (!equipped || !prepare || g_st.attachedRig || GetTickCount64() < g_st.retryAfter)
+            return;
     }
     void* weapon = nullptr;
     void* rig = ResolveRig(player, weapon);
     if (!rig) return; // A transient animation gap must not cancel a guard.
-    ShowOnRig(level, rig, weapon);
+    if (!holding && !weapon) return; // Wait for the equipped blade before preloading.
+    UpdateOnRig(level, rig, weapon, holding);
 }
 
-static void ShowOnRig(void* level, void* rig, void* weapon) {
+static void UpdateOnRig(void* level, void* rig, void* weapon, bool holding) {
     if (g_st.attachedRig && g_st.attachedRig != rig) {
         HideIfVisible();
         ResetLevelHandles(level);
@@ -434,11 +436,15 @@ static void ShowOnRig(void* level, void* rig, void* weapon) {
     // The weapon can be hidden during the draw blend. The arm is already
     // in the same first-person pass and is available before the blade.
     SyncRenderFlagsAndColorFromWeapon(scModel, scCtrl, weapon ? weapon : rig, !g_st.renderingEnabled);
+    if (!holding) {
+        LogMsg("[Scabbard1P] prepared hidden before first guard");
+        return;
+    }
     if (!g_st.renderingEnabled) {
         g_api.enableRendering(scModel, true);
         g_api.enableShadows(scModel, false);
         g_st.renderingEnabled = true;
-        LogMsg("[Scabbard1P] guard visible");
+        LogMsg("[Scabbard1P] guard rendering requested");
     }
 }
 

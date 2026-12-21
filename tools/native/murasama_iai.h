@@ -349,7 +349,8 @@ void TickIaiInput(void* player, int blade, ULONGLONG now) {
     g_iaiInput.poll(now, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
     const bool holding = g_iaiInput.phase == IaiInput::Armed;
 
-    MuraScabbard::Tick(player, true, holding);
+    // Only prepare during active gameplay, never from menu or release callbacks.
+    MuraScabbard::Tick(player, true, holding, true);
 }
 
 void ObserveIaiWindup(AnimTrackInstance* self, bool loop) {
