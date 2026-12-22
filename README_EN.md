@@ -4,7 +4,7 @@
 
 Custom native weapon mod for *Dying Light 1* — brings **HF Blade** and **HF Murasama (Sheathed Iai)** into Harran with **zero overwrite of vanilla katanas**.
 
-[**📦 Latest Release**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases) · [**📖 Full Install & FAQ**](docs/INSTALL_EN.md) · [**🇨🇳 简体中文**](README.md) · [**🐛 Issues**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues)
+[**📦 Latest Release**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases) · [**🎬 Update Showcase (YouTube)**](https://youtu.be/LsR51dNjneI) · [**📖 Full Install & FAQ**](docs/INSTALL_EN.md) · [**🇨🇳 简体中文**](README.md) · [**🐛 Issues**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues)
 
 <br>
 
@@ -29,6 +29,9 @@ Custom native weapon mod for *Dying Light 1* — brings **HF Blade** and **HF Mu
 ---
 
 ## 🖼️ In-Game Showcase
+
+- **Update Showcase (Sheathed Iai & Swing Fix)**: [https://youtu.be/LsR51dNjneI](https://youtu.be/LsR51dNjneI)
+- **Original Release Full Showcase**: [https://www.youtube.com/watch?v=SfkKlGHkf2c](https://www.youtube.com/watch?v=SfkKlGHkf2c)
 
 | HF Murasama · Sheathed Iai Slash | Dual Independent 3D Models |
 | :---: | :---: |
