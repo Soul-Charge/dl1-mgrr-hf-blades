@@ -4,7 +4,7 @@
 
 《消逝的光芒 1》（Dying Light）自制近战武器模组 —— 将 **高频刀** 与 **高频村雨（带鞘居合）** 完整做进哈兰市，**零污染原版武士刀**。
 
-[**📦 下载最新版**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases) · [**📖 中文保姆教程**](docs/INSTALL.md) · [**🌐 English Guide**](docs/INSTALL_EN.md) · [**🐛 问题反馈**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues)
+[**📦 下载最新版**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/releases) · [**📖 中文保姆教程**](docs/INSTALL.md) · [**🌐 English README**](README_EN.md) · [**🐛 问题反馈**](https://github.com/Soul-Charge/dl1-mgrr-hf-blades/issues)
 
 <br>
 
